@@ -1,6 +1,6 @@
 # 🥕😠 Angry Carrots
 
-An Android tower defense and action game. You ride a horse with a bow, shoot the angry carrot army, grab the coins they drop, and spend them on towers to protect your castle.
+A 3D Android tower defense and action game. You ride a horse with a bow, shoot the angry carrot army, grab the coins they drop, and spend them on towers to protect your castle.
 
 <img src="icon.png" width="120" alt="Angry Carrots icon">
 
@@ -11,29 +11,39 @@ An Android tower defense and action game. You ride a horse with a bow, shoot the
 3. Open the file. If Android asks, allow **Install unknown apps** for your browser or "My Files".
 4. Tap **Install**, then open **Angry Carrots**.
 
-Works on Android 7.0 and newer. Built for portrait phones like the Samsung Galaxy S24 Ultra. Progress saves automatically on the phone.
+Works on Android 7.0 and newer with WebGL. Built for portrait phones like the Samsung Galaxy S24 Ultra. Progress saves automatically on the phone.
 
 ## How to play
 
 | | |
 |---|---|
-| 🐎 Move | Drag anywhere on the screen (floating joystick) |
-| 🏹 Shoot | Automatic, at the nearest carrot |
-| 🪙 Coins | Ride close to pick them up. Leftover coins fly to you after 12 s |
-| 🏰 Build | Ride onto a dashed square, tap a tower. Stand on a tower to upgrade (level 5 max) or sell |
-| 🌧 Volley | Big button: rains arrows around you |
-| ⚔ Call wave | Start the next wave early for bonus coins |
-| ◀ Back button | Pause / go back |
+| 🐎 Ride | Drag anywhere on the screen (floating joystick) |
+| 🏹 Fight | Your knight shoots the nearest carrot automatically |
+| 🪙 Coins | Carrots drop coins. Ride near them to collect |
+| 🟨 Build | Ride onto a glowing pad and stay. Coins flow in and it upgrades. The gold arrow shows what you can afford |
+| ⚡ Storm | Big button: lightning arrow storm around you |
+| 💾 Save | Save any time outside raids. Auto checkpoints at every new land and after every raid. If the castle falls you return to the last checkpoint |
+| ◀ Back | Pause menu (gem shop, secret codes, stats) |
 
 ## Content (about 10 hours)
 
-* **60 levels in 6 kingdoms**: Greenfield Meadows, Autumn Orchard, Sunscorch Desert, Frostbite Peaks, Murkroot Swamp, Carrot Volcano. 1 to 3 enemy paths per map.
-* **Levels grow from 6 to 26 waves.** A boss every 5 levels and a **King Carrot** every 10.
-* **8 enemy types:** Carrot, Baby Carrot (fast), Giant Carrot (tank), Copter Carrot (flies over the path), Potato Guard (armored), Purple Healer, Carrot Bunch (splits into 3), Bosses.
-* **6 towers, unlocked as you go:** Archer (level 1), Cannon (3), Frost (7), Fire Mage (13), Lightning (21), Ballista (31). Each upgrades to level 5.
-* **13 permanent upgrades** paid with 💎 gems: bow damage, fire rate, multishot, piercing, crits, horse speed, coin magnet, war chest, bounty, tower damage and range, castle walls, arrow storm.
-* **3 star ratings**, replays for gems, and **Endless Siege** (unlocks after level 10).
-* No energy timers and no waiting: play as long as you like.
+* **One big open 3D kingdom** you expand through 8 lands: Royal Meadow, Whispering Woods, Golden Fields, Sunscorch Dunes, Frostpeak Tundra, Murkroot Swamp, Crystal Caverns, Carrot Volcano.
+* **About 560 upgrades**, each done in a second by standing on a pad.
+* **8 weapons:** Longbow, Crossbow, Musket, Twin Pistols, Shotgun, Minigun, Rocket Launcher, Plasma Laser (40 armory levels).
+* **An army of up to 24 soldiers** that rides with you: Spearmen, Archers, Knights, Musketeers, Riflemen.
+* **36 towers in 8 types:** Archer, Cannon, Frost, Flame, Tesla, Mortar, Laser, Missile Battery (10 levels each).
+* Gold mines, Royal Stable (horse to golden unicorn), Blacksmith, Castle Walls, Storm Shrine.
+* **12 carrot types** including flyers, armored potato guards, healers, bombers, splitters, golems, raid bosses and the **Carrot King**.
+* Night raids, treasure chests, endless quests, gem shop with 8 permanent perks.
+
+## Secret codes
+
+Enter in Menu → Secret code (once per save each).
+
+| Code | Reward |
+|---|---|
+| `xylof` | 10,000 coins |
+| `plof` | 5,000 gems |
 
 ## Project layout
 

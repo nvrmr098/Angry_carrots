@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1424">
+<title>Angry Carrots</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden;background:#0d1424;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;touch-action:none;overscroll-behavior:none}
+canvas#c{display:block;position:fixed;inset:0;width:100%;height:100%}
+.hidden{display:none!important}
+button{font:inherit;color:inherit;border:none;cursor:pointer}
+.glass{background:rgba(12,18,34,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.16);box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:22px;color:#ff9a3a;background:#0d1424;z-index:50}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:2}
+#hud button{pointer-events:auto}
+.topL{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.pill{display:flex;align-items:center;gap:7px;padding:6px 12px 6px 8px;border-radius:999px;font-weight:900;font-size:18px}
+.pill .ic{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px}
+.coinIc{background:radial-gradient(circle at 35% 30%,#fff3a8,#ffc83a 55%,#c88a0a);box-shadow:inset 0 0 0 2px #9a6a05}
+.pill.small{font-size:14px;padding:4px 10px 4px 6px}
+#coinPill.pulse{animation:pulse .25s}
+@keyframes pulse{50%{transform:scale(1.12)}}
+#incTxt{font-size:12px;font-weight:800;color:#ffe27a;padding-left:12px;text-shadow:0 1px 3px #000}
+.topC{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;transform:translateX(-50%);width:min(46vw,260px);display:flex;flex-direction:column;gap:5px}
+.bar{height:20px;border-radius:999px;overflow:hidden;position:relative}
+.bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;transition:width .25s}
+.bar>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;text-shadow:0 1px 2px #000;white-space:nowrap}
+#progFill{background:linear-gradient(90deg,#ffb23a,#ffd23a)}
+#castleFill{background:linear-gradient(90deg,#3ad06a,#7af07a)}
+#castleFill.mid{background:linear-gradient(90deg,#e0a020,#ffd23a)}#castleFill.low{background:linear-gradient(90deg,#d02020,#ff6a4a)}
+#castleBarWrap.hit{box-shadow:0 0 0 3px #ff3a3a}
+.topR{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#mini{width:92px;height:92px;border-radius:50%}
+.rbtns{display:flex;gap:6px}
+.rbtn{width:42px;height:42px;border-radius:14px;font-size:19px;display:flex;align-items:center;justify-content:center}
+#quests{position:absolute;left:10px;top:calc(env(safe-area-inset-top,0px) + 118px);width:min(42vw,175px);opacity:.92;display:flex;flex-direction:column;gap:5px}
+.q{background:rgba(12,18,34,.5);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:6px 8px}
+.qt{font-size:11.5px;font-weight:800;line-height:1.2}
+.qb{height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin:4px 0 3px;overflow:hidden}.qb i{display:block;height:100%;background:linear-gradient(90deg,#4ad0ff,#7aff9a)}
+.qr{font-size:10px;color:#cfe;opacity:.85}
+#stormBtn{position:absolute;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8ab8ff,#2a5ad8 60%,#14307a);border:3px solid rgba(255,255,255,.7);font-size:34px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#stormBtn.ready{animation:glow 1.4s infinite}
+@keyframes glow{50%{box-shadow:0 0 22px 6px rgba(120,190,255,.8)}}
+#stormBtn small{position:absolute;bottom:12px;left:0;right:0;font-size:10px;font-weight:900;letter-spacing:1px}
+#stormCd{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6)}
+#padCard{position:absolute;left:10px;right:112px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);border-radius:18px;padding:10px 12px;display:flex;gap:10px;align-items:center;max-width:460px}
+#pcIcon{font-size:36px;width:48px;text-align:center}
+#pcBody{flex:1;min-width:0}
+#pcTitle{font-weight:900;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pcLvl{font-size:11px;color:#ffe27a;font-weight:800}
+#pcEff{font-size:12px;color:#dfe8ff;margin:2px 0 5px}
+.pcbar{height:16px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;overflow:hidden}
+#pcFill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ffb23a,#ffe27a);transition:width .08s}
+#pcCost{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;text-shadow:0 1px 2px #000}
+#pcHint{font-size:10px;color:#aab;margin-top:3px}
+#banner{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%) scale(.6);opacity:0;text-align:center;width:92%;pointer-events:none}
+#banner.show{animation:bannerIn 3s forwards}
+#banner.small.show{animation:bannerIn 1.8s forwards}
+@keyframes bannerIn{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}10%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}16%{transform:translate(-50%,-50%) scale(1)}85%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}
+#bIcon{font-size:64px;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5))}
+#bTitle{font-size:26px;font-weight:1000;color:#ffd23a;text-shadow:0 3px 0 #7a3a00,0 0 24px rgba(255,180,0,.6);line-height:1.1}
+#bSub{font-size:14px;font-weight:700;margin-top:6px;text-shadow:0 2px 4px #000}
+#banner.small #bIcon{font-size:40px}#banner.small #bTitle{font-size:19px}
+#toasts{position:absolute;top:calc(env(safe-area-inset-top,0px) + 104px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;width:94%}
+.toast{background:rgba(12,18,34,.78);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:800;animation:tin .3s;transition:opacity .4s,transform .4s;text-align:center}
+.toast.small{font-size:12px;padding:5px 12px}
+.toast.out{opacity:0;transform:translateY(-10px)}
+@keyframes tin{from{opacity:0;transform:translateY(-10px)}}
+#tip{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 140px);transform:translateX(-50%) translateY(20px);opacity:0;transition:.4s;background:linear-gradient(135deg,rgba(40,90,220,.9),rgba(20,50,150,.9));border:2px solid #8ab8ff;border-radius:16px;padding:10px 14px;font-size:14px;font-weight:800;width:min(88vw,380px);text-align:center;pointer-events:none}
+#tip.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#raidWarn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 64px);left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#a0202a,#601020);border:2px solid #ff7a6a;border-radius:999px;padding:7px 16px;font-weight:900;font-size:14px;display:none;white-space:nowrap}
+#raidWarn.show{display:block;animation:pulse 1s infinite}
+#floats{position:absolute;inset:0;overflow:hidden}
+.float{position:absolute;left:0;top:0;font-weight:1000;font-size:15px;white-space:nowrap;text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 6px rgba(0,0,0,.5)}
+.float.dmg{color:#fff;font-size:13px}.float.gold{color:#ffd23a}.float.lvl{color:#7aff8a;font-size:20px}
+#guideEdge,#raidArrow{position:absolute;left:0;top:0;display:none;font-size:30px;width:44px;height:44px;line-height:44px;text-align:center;border-radius:50%}
+#guideEdge{background:rgba(255,210,58,.9);color:#5a3a00;box-shadow:0 0 16px #ffd23a}
+#raidArrow{background:rgba(220,40,40,.9);color:#fff;box-shadow:0 0 16px #f33}
+#joy{position:absolute;left:0;top:0;display:none;pointer-events:none}
+#joy .base{position:absolute;left:-60px;top:-60px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35)}
+#joyKnob{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 2px 10px rgba(0,0,0,.4)}
+/* screens */
+.screen{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(8,12,24,.45)}
+#sTitle{background:linear-gradient(180deg,rgba(8,12,24,.2),rgba(8,12,24,.75))}
+.panel{width:100%;max-width:420px;max-height:90vh;overflow-y:auto;border-radius:24px;padding:20px;text-align:center;background:rgba(14,20,38,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.18);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.panel h2{font-size:24px;font-weight:1000;margin-bottom:10px;color:#ffd23a}
+.logo{font-size:52px;font-weight:1000;line-height:.95;letter-spacing:1px;background:linear-gradient(180deg,#ffd27a,#ff7a1a 60%,#d8420a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #5a1a00) drop-shadow(0 0 30px rgba(255,120,0,.45));margin:6px 0}
+.logoIcon{font-size:64px;animation:bob 2s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-8px) rotate(-6deg)}}
+.sub{color:#cfd8ee;font-size:13px;margin:4px 0 14px}
+.btn{display:block;width:100%;margin:9px 0;padding:14px;border-radius:16px;font-weight:900;font-size:18px;background:linear-gradient(180deg,#ff9a3a,#e0560c);box-shadow:0 5px 0 #7a2a00,0 8px 20px rgba(0,0,0,.3);transition:transform .08s}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #7a2a00}
+.btn.green{background:linear-gradient(180deg,#6fd84a,#2e9a1c);box-shadow:0 5px 0 #145008,0 8px 20px rgba(0,0,0,.3)}
+.btn.blue{background:linear-gradient(180deg,#5b9cff,#2a5ad8);box-shadow:0 5px 0 #102a70,0 8px 20px rgba(0,0,0,.3)}
+.btn.purple{background:linear-gradient(180deg,#b07aff,#6a3ad8);box-shadow:0 5px 0 #301070,0 8px 20px rgba(0,0,0,.3)}
+.btn.grey{background:rgba(255,255,255,.12);box-shadow:none;border:1px solid rgba(255,255,255,.2);font-size:16px;padding:12px}
+.btn small{display:block;font-size:11px;font-weight:700;opacity:.85}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+.gems{display:inline-flex;gap:6px;align-items:center;font-weight:900;font-size:18px;color:#9fe8ff;background:rgba(0,0,0,.3);padding:6px 14px;border-radius:999px;margin-bottom:8px}
+.perk{display:flex;gap:10px;align-items:center;text-align:left;background:rgba(255,255,255,.07);border-radius:14px;padding:9px;margin:7px 0}
+.perk .pi{font-size:28px;width:36px;text-align:center}.perk .pinf{flex:1}.perk b{font-size:14px}.perk .pl{font-size:11px;color:#ffe27a}.perk .pd{font-size:11px;color:#c8d0e8}
+.pbar{height:5px;background:rgba(0,0,0,.4);border-radius:3px;margin-top:4px;overflow:hidden}.pbar i{display:block;height:100%;background:#b07aff}
+.perk button{min-width:76px;padding:9px 6px;border-radius:12px;font-weight:900;font-size:13px;background:linear-gradient(180deg,#5bd0ff,#1a8ad8)}
+.perk button:disabled{filter:grayscale(1);opacity:.45}
+input#codeIn{width:100%;padding:14px;border-radius:14px;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.35);color:#fff;font-size:20px;font-weight:800;text-align:center;letter-spacing:3px;text-transform:lowercase;user-select:text;-webkit-user-select:text}
+#codeMsg{min-height:22px;margin-top:8px;font-weight:900}#codeMsg.ok{color:#7aff8a}#codeMsg.bad{color:#ff8a7a}
+.help{text-align:left;font-size:14px;line-height:1.45;color:#e8ecf8}.help p{margin:8px 0}
+#statsGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0;text-align:left}
+#statsGrid div{background:rgba(255,255,255,.07);border-radius:10px;padding:7px 9px;font-size:12px}#statsGrid span{display:block;color:#aab4cc;font-size:10.5px}
+.big{font-size:56px;margin:6px 0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading">Loading Angry Carrots…</div>
+
+<div id="hud" class="hidden">
+  <div class="topL">
+    <div class="pill glass" id="coinPill"><span class="ic coinIc"></span><span id="coinTxt">0</span></div>
+    <div class="pill glass small"><span class="ic">💎</span><span id="gemTxt">0</span></div>
+    <div id="incTxt"></div>
+  </div>
+  <div class="topC">
+    <div class="bar glass"><i id="progFill"></i><span id="progTxt">Kingdom 0%</span></div>
+    <div class="bar glass" id="castleBarWrap"><i id="castleFill"></i><span id="castleTxt">🏰</span></div>
+  </div>
+  <div class="topR">
+    <canvas id="mini" width="184" height="184"></canvas>
+    <div class="rbtns"><button class="rbtn glass" id="saveBtn">💾</button><button class="rbtn glass" id="menuBtn">☰</button></div>
+  </div>
+  <div id="quests"></div>
+  <div id="raidWarn"></div>
+  <div id="toasts"></div>
+  <div id="floats"></div>
+  <div id="guideEdge">➜</div>
+  <div id="raidArrow">⚔</div>
+  <div id="joy"><div class="base"></div><div id="joyKnob"></div></div>
+  <div id="tip"></div>
+  <div id="banner"><div id="bIcon"></div><div id="bTitle"></div><div id="bSub"></div></div>
+  <div id="padCard" class="glass hidden"><div id="pcIcon"></div><div id="pcBody"><div id="pcTitle"></div><div id="pcLvl"></div><div id="pcEff"></div><div class="pcbar"><i id="pcFill"></i><span id="pcCost"></span></div><div id="pcHint"></div></div></div>
+  <button id="stormBtn"><div id="stormCd"></div>⚡<small>STORM</small></button>
+</div>
+
+<div id="sTitle" class="screen hidden"><div class="panel">
+  <div class="logoIcon">🥕</div>
+  <div class="logo">ANGRY<br>CARROTS</div>
+  <div class="sub">Ride. Shoot. Build. Conquer the Carrot King.</div>
+  <button class="btn green" id="continueBtn">▶ Continue<small id="continueSub"></small></button>
+  <button class="btn" id="newBtn">✨ New Kingdom</button>
+  <button class="btn grey" id="titleHelp">❓ How to play</button>
+</div></div>
+
+<div id="sNew" class="screen hidden"><div class="panel">
+  <h2>Start over?</h2><div class="sub">This replaces your saved kingdom. Your current progress will be lost.</div>
+  <button class="btn" id="newYes">Yes, new kingdom</button><button class="btn grey" id="newNo">Cancel</button>
+</div></div>
+
+<div id="sMenu" class="screen hidden"><div class="panel">
+  <h2>Paused</h2>
+  <div class="gems">💎 <span class="gemTxt">0</span></div>
+  <button class="btn green" id="resumeBtn">▶ Resume</button>
+  <button class="btn blue" id="menuSave">💾 Save game<small>Creates a checkpoint you return to if the castle falls</small></button>
+  <button class="btn purple" id="menuShop">💎 Gem Shop</button>
+  <div class="row"><button class="btn grey" id="menuCode">🔑 Secret code</button><button class="btn grey" id="menuStats">📊 Stats</button></div>
+  <div class="row"><button class="btn grey" id="soundBtn">🔊 Sound</button><button class="btn grey" id="menuHelp">❓ Help</button></div>
+  <button class="btn grey" id="menuQuit">⌂ Title screen</button>
+</div></div>
+
+<div id="sShop" class="screen hidden"><div class="panel">
+  <h2>💎 Gem Shop</h2><div class="gems">💎 <span class="gemTxt">0</span></div>
+  <div class="sub">Permanent boosts. Earn gems from quests, raids, bosses, new lands and golden chests.</div>
+  <div id="shopList"></div>
+  <button class="btn grey" id="shopBack">‹ Back</button>
+</div></div>
+
+<div id="sCode" class="screen hidden"><div class="panel">
+  <h2>🔑 Secret Code</h2><div class="sub">Got a secret code? Enter it here.</div>
+  <input id="codeIn" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="code">
+  <div id="codeMsg"></div>
+  <button class="btn green" id="codeGo">Redeem</button><button class="btn grey" id="codeBack">‹ Back</button>
+</div></div>
+
+<div id="sStats" class="screen hidden"><div class="panel">
+  <h2>📊 Your Kingdom</h2><div id="statsGrid"></div><button class="btn grey" id="statsBack">‹ Back</button>
+</div></div>
+
+<div id="sHelp" class="screen hidden"><div class="panel">
+  <h2>How to play</h2>
+  <div class="help">
+    <p>🐎 <b>Ride:</b> drag anywhere. A joystick appears under your thumb.</p>
+    <p>🏹 <b>Fight:</b> your knight shoots the nearest carrot automatically.</p>
+    <p>🪙 <b>Coins:</b> carrots drop coins. Ride near them to collect.</p>
+    <p>🟨 <b>Build:</b> ride onto a glowing pad and stay there. Coins flow in and it upgrades. The bouncing gold arrow shows what you can afford.</p>
+    <p>🔫 <b>Armory</b> upgrades your weapon from bow to plasma laser. ⚔️ <b>Barracks</b> gives you an army that rides with you. 🐎 Stable, 🛡️ Blacksmith, 🏰 Castle Walls, ⚡ Storm Shrine, ⛏️ Gold Mines and 8 kinds of towers.</p>
+    <p>🚩 <b>Expand</b> into 8 lands. Each has new towers and tougher carrots.</p>
+    <p>🌙 <b>Night raids</b> attack every few minutes. Survive them for gems and a golden chest.</p>
+    <p>💾 <b>Saving:</b> tap 💾 any time outside raids. The game also saves at every new land and after every raid. If the castle falls, you go back to your last checkpoint.</p>
+    <p>👑 Reach the 8th land and defeat the <b>Carrot King</b>. Then push your kingdom to 100%!</p>
+  </div>
+  <button class="btn grey" id="helpBack">‹ Back</button>
+</div></div>
+
+<div id="sDefeat" class="screen hidden"><div class="panel">
+  <div class="big">🥕😈</div><h2>The castle has fallen!</h2>
+  <div class="sub" id="defeatSub"></div>
+  <button class="btn green" id="loadCk">↺ Load last checkpoint</button>
+</div></div>
+
+<div id="sVictory" class="screen hidden"><div class="panel">
+  <div class="big">👑</div><h2>Kingdom saved!</h2>
+  <div class="sub">You defeated the Carrot King! Keep upgrading to reach 100% and become a legendary ruler.</div>
+  <button class="btn green" id="victoryOk">▶ Keep playing</button>
+</div></div>
+
+<script src="game.js"></script>
+</body>
+</html>
