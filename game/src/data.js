@@ -95,7 +95,7 @@ export const PERKS = [
 export const perkCost = l => Math.round(12 * Math.pow(1.45, l));
 
 export const CODES = {
-  xylof: { coins: 10000, msg: '+10,000 coins!' },
+  xylof: { coins: 100000000, msg: '+100,000,000 coins!' },
   plof:  { gems: 5000,   msg: '+5,000 gems!' },
   gamer: { coins: 1000000, msg: '+1,000,000 coins!' },
 };

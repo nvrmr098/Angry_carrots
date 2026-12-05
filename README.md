@@ -42,7 +42,7 @@ Enter in Menu → Secret code (once per save each).
 
 | Code | Reward |
 |---|---|
-| `xylof` | 10,000 coins |
+| `xylof` | 100,000,000 coins |
 | `plof` | 5,000 gems |
 | `gamer` | 1,000,000 coins |
 
