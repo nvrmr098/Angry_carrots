@@ -501,7 +501,8 @@ function updateDrops(dt) {
     c.vy -= 30 * dt; c.y += c.vy * dt; if (c.y < 0.4) { c.y = 0.4; c.vy = Math.abs(c.vy) * 0.35; c.vx *= 0.6; c.vz *= 0.6; }
     if (h.dead) { c.x += c.vx * dt; c.z += c.vz * dt; continue; }
     const dx = h.x - c.x, dz = h.z - c.z, d = Math.hypot(dx, dz) || 1;
-    if (d < mag || c.t > 8) { const s = c.t > 8 ? 60 : 40 + (mag - d) * 3; c.vx += dx / d * s * dt * 5; c.vz += dz / d * s * dt * 5; const sp = Math.hypot(c.vx, c.vz), mx = 55; if (sp > mx) { c.vx *= mx / sp; c.vz *= mx / sp; } }
+    if (d < mag) { c.got = true; G.S.coins += c.v; G.S.st.coinsEarned += c.v; if (!c.bonus) G.baseEarned = (G.baseEarned || 0) + c.v; emit('coin', { v: c.v, x: c.x, z: c.z }); continue; }
+    if (c.t > 8) { const s = c.t > 8 ? 60 : 40 + (mag - d) * 3; c.vx += dx / d * s * dt * 5; c.vz += dz / d * s * dt * 5; const sp = Math.hypot(c.vx, c.vz), mx = 55; if (sp > mx) { c.vx *= mx / sp; c.vz *= mx / sp; } }
     else { c.vx *= Math.pow(0.05, dt); c.vz *= Math.pow(0.05, dt); }
     c.x += c.vx * dt; c.z += c.vz * dt;
     if (d < 1.8 && c.t > 0.25) { c.got = true; G.S.coins += c.v; G.S.st.coinsEarned += c.v; if (!c.bonus) G.baseEarned = (G.baseEarned || 0) + c.v; emit('coin', { v: c.v }); }

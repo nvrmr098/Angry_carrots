@@ -44,6 +44,7 @@ Enter in Menu → Secret code (once per save each).
 |---|---|
 | `xylof` | 10,000 coins |
 | `plof` | 5,000 gems |
+| `gamer` | 1,000,000 coins |
 
 ## Project layout
 
