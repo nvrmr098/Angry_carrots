@@ -190,6 +190,20 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
 #codeMsg{min-height:20px;margin-top:6px;font-weight:900}#codeMsg.ok{color:#7aff8a}#codeMsg.bad{color:#ff8a7a}
 .help{text-align:left;font-size:13.5px;line-height:1.45;color:#e8ecf8}.help p{margin:7px 0}
 .big{font-size:54px;margin:4px 0}
+#storyCard{position:absolute;left:8px;top:calc(var(--top) + 118px);width:min(46vw,190px);background:linear-gradient(135deg,rgba(120,70,0,.82),rgba(60,30,0,.82));border:1.5px solid var(--gold);border-radius:12px;padding:5px 8px;font-size:11px;font-weight:800;line-height:1.25;pointer-events:auto}
+#storyCard em{display:block;font-style:normal;color:var(--gold);font-size:9.5px;letter-spacing:1px}
+#kingTalk{position:absolute;left:8px;right:8px;bottom:calc(var(--bot) + 212px);max-width:420px;margin:0 auto;border-radius:18px;padding:10px 12px;display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.35;pointer-events:auto;opacity:0;transform:translateY(20px);transition:.35s;pointer-events:none;border-color:rgba(255,210,58,.6)}
+#kingTalk.show{opacity:1;transform:none;pointer-events:auto}#kingTalk .kt1{font-size:40px}#kingTalk b{color:var(--gold)}#ktTask{color:#ffe27a;font-weight:900;font-size:12px;margin-top:4px}
+#dungeonBar{position:absolute;top:calc(var(--top) + 76px);left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#5a2aa8,#2a1060);border:2px solid #c08aff;border-radius:999px;padding:6px 15px;font-weight:900;font-size:13px;white-space:nowrap}
+.coll{display:flex;gap:10px;align-items:center;text-align:left;background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.14);border-radius:14px;padding:9px;margin:7px 0}
+.coll.on{border-color:var(--gold);box-shadow:0 0 12px rgba(255,210,58,.4)}.coll .ci{font-size:30px;width:40px;text-align:center}.coll .cn{flex:1}.coll b{font-size:14px}.coll small{display:block;font-size:11px;color:#c8d0e8}
+.coll button{min-width:80px;padding:8px 6px;border-radius:11px;font-weight:900;font-size:12px;background:linear-gradient(180deg,#5bd0ff,#1a8ad8)}.coll button:disabled{opacity:.5}
+.ach{display:flex;gap:9px;align-items:center;text-align:left;background:rgba(255,255,255,.06);border-radius:12px;padding:7px 9px;margin:5px 0;font-size:12px}.ach.done{background:rgba(122,255,138,.12)}.ach.claimed{opacity:.45}.ach .ai{font-size:22px;width:30px;text-align:center}.ach .an{flex:1}.ach small{display:block;color:#aab4cc;font-size:10.5px}
+.ach button{padding:6px 9px;border-radius:10px;font-weight:900;font-size:11px;background:linear-gradient(180deg,#6fd84a,#2e9a1c)}
+.xpbar{height:12px;background:rgba(0,0,0,.4);border-radius:999px;overflow:hidden;margin:4px 0 8px}.xpbar i{display:block;height:100%;background:linear-gradient(90deg,#b07aff,#ffd23a)}
+.ptier{display:grid;grid-template-columns:34px 1fr 1fr;gap:5px;align-items:center;margin:4px 0}.ptier b{font-size:13px;color:var(--gold)}
+.pr{border-radius:10px;padding:6px 4px;font-size:10.5px;font-weight:800;background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.12);min-height:40px}.pr.prem{background:rgba(176,122,255,.14)}.pr.ok{border-color:#7aff8a;box-shadow:0 0 8px rgba(122,255,138,.4)}.pr.got{opacity:.4}.pr.lock{opacity:.6}
+.dlg{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;text-align:left;margin-bottom:calc(var(--bot) + 10px)}.dlgKing{font-size:54px}.dlgBody{flex:1;min-width:200px;font-size:14px;line-height:1.4}.dlgBody b{color:var(--gold)}#dlgTask{margin-top:8px;font-size:12.5px;color:#ffe27a;font-weight:900}
 @keyframes bob{50%{transform:translateY(-8px) rotate(-6deg)}}
 </style>
 </head>
@@ -218,7 +232,7 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
       <button class="rbtn glass" id="hSpin">🎡<div class="dot hidden" id="spinDot"></div></button>
     </div>
   </div>
-  <div id="quests"></div>
+  <div id="dungeonBar" class="hidden"></div><div id="storyCard" class="hidden"></div><div id="quests"></div>
   <div id="combo"><div id="comboN">x0</div><small>COMBO</small><div class="cbar"><div id="comboBar"></div></div><div id="comboMul"></div></div>
   <div id="comboBig"></div>
   <div id="raidWarn"></div>
@@ -228,7 +242,7 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
   <div class="joy" id="joy"><div class="base"></div><div class="knob"></div></div>
   <div class="joy" id="joyA"><div class="base"></div><div class="knob"></div></div>
   <div id="aimHint" class="hidden">AIM<br>drag here</div>
-  <div id="tip"></div>
+  <div id="tip"></div><div id="kingTalk" class="glass"><div class="kt1">🤴</div><div><b>King Reginald</b><div id="ktTxt"></div><div id="ktTask"></div></div></div>
   <div id="banner"><div id="bIcon"></div><div id="bTitle"></div><div id="bSub"></div></div>
   <div id="padCard" class="glass hidden"><div id="pcIcon"></div><div id="pcBody"><div id="pcTitle"></div><div id="pcLvl"></div><div id="pcEff"></div><div class="pcbar"><i id="pcFill"></i><span id="pcCost"></span></div><div id="pcHint"></div></div></div>
   <div id="abil">
@@ -243,7 +257,7 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
   <div class="tTop"><div class="gems"><span>🪙 <span class="coinTxt2">0</span></span><span>💎 <span class="gemTxt">0</span></span></div><button class="tIcon glass" id="tSettings" style="width:46px;height:46px;border-radius:14px;font-size:20px">⚙️</button></div>
   <div class="tLogo"><div style="font-size:54px;animation:bob 2s ease-in-out infinite">🥕</div><div class="logo">ANGRY<br>CARROTS</div><div class="logoSub">KINGDOM DEFENSE</div></div>
   <div class="tSide l"><button class="tIcon glass" id="tDaily">🎁<small>DAILY</small></button><button class="tIcon glass" id="tSpin">🎡<small>SPIN</small></button><button class="tIcon glass" id="tShop">🛒<small>SHOP</small></button></div>
-  <div class="tSide r"><button class="tIcon glass" id="tHero">🤴<small>HERO</small></button><button class="tIcon glass" id="tHelp">❓<small>HELP</small></button></div>
+  <div class="tSide r"><button class="tIcon glass" id="tHero">🤴<small>HERO</small></button><button class="tIcon glass" id="tColl">🐾<small>PETS</small></button><button class="tIcon glass" id="tAch">🏆<small>TROPHY</small><div class="dot hidden" id="achDotT"></div></button><button class="tIcon glass" id="tPass">🎖️<small>PASS</small></button></div>
   <div class="tBottom">
     <div class="tHero"><span id="tLvl">Lv 1</span><span id="tPower">⚔ 0</span></div>
     <button class="btn green playBtn" id="continueBtn">▶ PLAY<small id="continueSub"></small></button>
@@ -259,7 +273,7 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
   <button class="btn blue" id="mSave">💾 Save game<small>Checkpoint you return to if the castle falls</small></button>
   <div class="row"><button class="btn purple" id="mHero">🤴 Hero</button><button class="btn" id="mShop">🛒 Shop</button></div>
   <div class="row"><button class="btn grey" id="mDaily">🎁 Daily</button><button class="btn grey" id="mSpin">🎡 Spin</button></div>
-  <div class="row"><button class="btn grey" id="mSettings">⚙️ Settings</button><button class="btn grey" id="mHelp">❓ Help</button></div>
+  <div class="row"><button class="btn grey" id="mColl">🐾 Collection</button><button class="btn grey" id="mAch">🏆 Trophies</button></div><div class="row"><button class="btn grey" id="mPass">🎖️ Royal Pass</button><button class="btn grey" id="mPrestige">👑 Ascend</button></div><div class="row"><button class="btn grey" id="mSettings">⚙️ Settings</button><button class="btn grey" id="mHelp">❓ Help</button></div>
   <button class="btn grey" id="mQuit">⌂ Title screen</button>
 </div></div>
 
@@ -318,6 +332,15 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
   <button class="btn grey backBtn">‹ Back</button>
 </div></div>
 
+<div id="sColl" class="screen hidden"><div class="panel">
+  <h2>🐾 Collection</h2><div class="gems">💎 <span class="gemTxt">0</span></div>
+  <div class="tabs"><button class="tab" data-t="pet">🐾 Pets</button><button class="tab" data-t="mount">🐉 Mounts</button><button class="tab" data-t="skin">🎨 Armor</button><button class="tab" data-t="tskin">🏰 Towers</button></div>
+  <div id="collList"></div><button class="btn grey backBtn">‹ Back</button></div></div>
+<div id="sAch" class="screen hidden"><div class="panel"><h2>🏆 Trophies</h2><div class="sub" id="achSum"></div><div id="achList"></div><button class="btn grey backBtn">‹ Back</button></div></div>
+<div id="sPass" class="screen hidden"><div class="panel"><h2>🎖️ Royal Pass</h2><div class="sub" id="passSum"></div><div class="xpbar"><i id="passFill"></i></div>
+  <button class="btn purple" id="passPrem">👑 Unlock Premium Pass <small><s>€9.99</s> FREE</small></button><div id="passList"></div><button class="btn grey backBtn">‹ Back</button></div></div>
+<div id="sPrestige" class="screen hidden"><div class="panel"><div class="big">👑</div><h2>Ascend the Kingdom</h2><div class="sub" id="presTxt"></div><button class="btn" id="presGo">Ascend</button><button class="btn grey backBtn">‹ Back</button></div></div>
+<div id="sDialog" class="screen hidden" style="align-items:flex-end"><div class="panel dlg"><div class="dlgKing">🤴</div><div class="dlgBody"><b>King Reginald</b><div id="dlgTxt"></div><div id="dlgTask"></div></div><button class="btn green" id="dlgOk">Yes, Your Majesty!</button></div></div>
 <div id="sOffline" class="screen hidden"><div class="panel"><div class="big">⛏️</div><h2>Welcome back!</h2><div class="sub" id="offTxt"></div><div style="font-size:28px;font-weight:1000;color:var(--gold);margin:6px 0 12px" id="offCoins"></div>
   <button class="btn green" id="offX2">Collect x2 <small>Free for now</small></button><button class="btn grey" id="offOk">Collect</button></div></div>
 <div id="sDefeat" class="screen hidden"><div class="panel"><div class="big">🥕😈</div><h2>The castle has fallen!</h2><div class="sub" id="defeatSub"></div><button class="btn green" id="loadCk">↺ Load last checkpoint</button></div></div>

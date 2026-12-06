@@ -31,6 +31,9 @@ Works on Android 7.0 and newer with WebGL. Built for portrait phones like the Sa
 * **Hero levels and skill tree** (Ranger, Warrior, Lord), **loot** in 5 rarities across 6 gear slots, **combo system**.
 * **A unique boss for every land** with dodgeable attacks, night raids, the **Carrot King**.
 * **Shop** (gem packs, coin packs, deals, gear boxes; all free in this version), **daily login rewards**, **lucky spin wheel**, **offline earnings**, quests, gem perks.
+* **Story campaign** with King Reginald (26 missions), **dungeon portals** with waves and a guardian, **buried treasure**, a **living town** that grows with villagers.
+* **Pets** (fox, wolf, owl, golden cat, baby dragon) and **mounts** (horse, dire wolf, war bear, griffin, flying dragon), **armor and tower skins**.
+* **110+ trophies**, **Royal Pass** with 40 free and premium tiers each month, **Ascend (prestige)** for permanent Crowns, so the game never ends.
 * **Graphics quality** setting (Low/Medium/High), procedural medieval **music** with volume sliders.
 
 ## Secret codes

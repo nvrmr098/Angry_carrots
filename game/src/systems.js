@@ -1,6 +1,7 @@
 // ===== Meta systems: gear/loot, skills, daily, spin, shop, offline =====
 import { RARITY, SLOTS, AFFIX, SKILLS, DAILY, SPIN, SHOP } from './data.js';
 import { G, earnRate } from './logic.js';
+import { contentBonus } from './content.js';
 
 const AFX = Object.keys(AFFIX);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -41,6 +42,7 @@ export function recalcBonus() {
   const S = G.S, B = { dmg: 0, rate: 0, crit: 5, critD: 50, hp: 0, spd: 0, coin: 0, mag: 0, tdmg: 0, army: 0, xp: 0, cdr: 0, multi: 0, vamp: 0, chargeD: 0, slamD: 0, cryT: 0, luck: 0 };
   for (const slot in S.eq) { const it = (S.inv || []).find(x => x.id === S.eq[slot]); if (it) for (const k in it.st) B[k] = (B[k] || 0) + it.st[k]; }
   for (const sk of SKILLS) { const r = (S.skills || {})[sk.id] || 0; if (r) for (const k in sk.st) B[k] = (B[k] || 0) + sk.st[k] * r; }
+  contentBonus(B);
   B.cdr = Math.min(60, B.cdr); B.crit = Math.min(75, B.crit);
   G.B = B; return B;
 }

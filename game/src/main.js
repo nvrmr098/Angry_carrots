@@ -7,6 +7,8 @@ import * as R from './render.js';
 import { playIntro } from './intro.js';
 import { initMusic, setVolumes, setMood, startMusic } from './music.js';
 import { ENV } from './env.js';
+import * as CT from './content.js';
+import { STORY, PETS, MOUNTS, SKINS, TSKINS, ACH, PASS, PASS_TIERS, PASS_XP } from './data2.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'angryCarrots3d_save', SET_KEY = 'angryCarrots3d_settings';
@@ -95,6 +97,15 @@ function uiEvents(evs) {
     case 'loot': { const R0 = RARITY[d.it.r]; snd('loot'); toast(`<span style="color:${R0.col}">◆ ${R0.name}</span> ${d.it.name}`, d.it.r < 3, R0.col); if (d.it.r >= 3) banner(SLOTS.find(s => s.id === d.it.slot).icon, R0.name.toUpperCase() + ' LOOT!', d.it.name, true); break; }
     case 'equip': toast('⬆ Equipped ' + d.it.name, true); break;
     case 'defeat': snd('lose'); onDefeat(); break;
+    case 'storyDone': snd('quest'); toast('📜 <b>Story:</b> ' + d.m.t + ' ✓ +' + (d.m.r.gems || 0) + '💎'); if (d.next) setTimeout(() => showDialog(d.next), 1500); break;
+    case 'ach': toast('🏆 <b>Trophy unlocked:</b> ' + d.a.name + ' (claim +' + d.a.gems + '💎)'); snd('loot'); break;
+    case 'passTier': toast('🎖️ Royal Pass tier ' + d.t + ' reached!', true); break;
+    case 'portal': snd('zap'); break;
+    case 'dungeonIn': snd('horn'); setMood('battle'); break;
+    case 'dungeonWin': banner('🏆', 'Dungeon cleared!', '+' + fmt(d.coins) + ' 🪙  +' + d.gems + ' 💎  + Epic loot'); break;
+    case 'dungeonFail': banner('💀', 'Dungeon failed', 'You were pulled back to the kingdom', true); break;
+    case 'dungeonOut': setMood(G.raid ? 'battle' : 'calm'); break;
+    case 'treasure': snd('loot'); toast('⛏️ Treasure! +' + fmt(d.v) + ' 🪙' + d.extra); break;
     case 'victory': banner('👑', 'THE CARROT KING IS DEFEATED!', 'The kingdom is saved! +300 💎'); setTimeout(() => showScreen('sVictory'), 3200); break;
     case 'finished': banner('🏆', 'KINGDOM 100% COMPLETE!', 'You are a legendary ruler!'); break;
   }
@@ -139,6 +150,8 @@ function updateHUD(dt) {
   $('todTxt').textContent = G.raid ? 'RAID!' : 'Raid in ' + Math.ceil(G.raidT / 60) + 'm';
   $('weatherIc').textContent = { clear: '', rain: '🌧️', storm: '⛈️', snow: '❄️', fog: '🌫️' }[ENV.weather] || '';
   if (!G.raid && G.raidT < 20) $('raidWarn').textContent = '🌙 Night raid in ' + Math.ceil(G.raidT) + 's!'; else if (G.raid) $('raidWarn').textContent = '⚔ NIGHT RAID! Defend the castle!';
+  const sm = CT.currentStory(); $('storyCard').classList.toggle('hidden', !sm || !!G.dungeon); if (sm) { const h = '<em>📜 STORY</em>' + sm.t; if ($('storyCard').dataset.h !== h) { $('storyCard').innerHTML = h; $('storyCard').dataset.h = h; } }
+  const D = G.dungeon; $('dungeonBar').classList.toggle('hidden', !D); if (D) $('dungeonBar').textContent = '🌀 Dungeon · ' + (D.wave <= 3 ? 'Wave ' + Math.max(1, D.wave) + '/3' : 'Guardian') + ' · ' + Math.floor(D.timer / 60) + ':' + String(Math.floor(D.timer % 60)).padStart(2, '0');
   $('dailyDot').classList.toggle('hidden', SY.dailyState().claimed); $('spinDot').classList.toggle('hidden', !SY.spinAvailable());
   // quests
   const qs = S.quests.map(q => { const pr = L.questProgress(q); return `<div class="q"><div class="qt">${q.txt}</div><div class="qb"><i style="width:${pr / q.n * 100}%"></i></div><div class="qr">${fmt(pr)}/${fmt(q.n)} · ${fmt(q.coins)}🪙 ${q.gems}💎</div></div>`; }).join('');
@@ -178,7 +191,7 @@ function updateEdgeArrows() {
 }
 
 /* ---------------- screens ---------------- */
-const SCREENS = ['sTitle', 'sMenu', 'sShop', 'sDefeat', 'sVictory', 'sHelp', 'sNew', 'sHero', 'sDaily', 'sSpin', 'sSettings', 'sOffline', 'sItem'];
+const SCREENS = ['sTitle', 'sMenu', 'sShop', 'sDefeat', 'sVictory', 'sHelp', 'sNew', 'sHero', 'sDaily', 'sSpin', 'sSettings', 'sOffline', 'sItem', 'sColl', 'sAch', 'sPass', 'sPrestige', 'sDialog'];
 let backTo = null;
 function showScreen(id, back) {
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
@@ -193,7 +206,8 @@ function refreshScreens() {
   document.querySelectorAll('.gemTxt').forEach(e => e.textContent = fmt(G.S.gems)); document.querySelectorAll('.coinTxt2').forEach(e => e.textContent = fmt(G.S.coins));
   const sv = loadSave(); $('continueBtn').classList.toggle('hidden', !sv); $('newBtn').className = sv ? 'btn grey' : 'btn green playBtn'; $('newBtn').textContent = sv ? '✨ New Kingdom' : '▶ PLAY'; if (sv) $('continueSub').textContent = `${BIOMES[sv.ring || 1].name} · Hero Lv ${sv.hlvl || 1} · ${fmtTime(sv.time || 0)}`;
   $('tDaily').classList.toggle('glow', !SY.dailyState().claimed); $('tSpin').classList.toggle('glow', SY.spinAvailable());
-  $('tLvl').textContent = 'Lv ' + G.S.hlvl; $('tPower').textContent = '⚔ ' + fmt(SY.gearPower() + G.S.hlvl * 10);
+  $('achDotT').classList.toggle('hidden', !CT.achUnclaimed());
+  $('tLvl').textContent = 'Lv ' + G.S.hlvl + (G.S.crowns ? ' · 👑' + G.S.crowns : ''); $('tPower').textContent = '⚔ ' + fmt(SY.gearPower() + G.S.hlvl * 10);
 }
 const fmtTime = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : `${m}m ${s % 60}s`; };
 
@@ -291,6 +305,7 @@ function startFrom(save) {
   const off = SY.offlineEarnings();
   if (off) { $('offTxt').textContent = `You were away for ${fmtTime(off.secs)}. Your gold mines earned:`; $('offCoins').textContent = fmt(off.coins) + ' 🪙'; offlineAmt = off.coins; showScreen('sOffline', 'play'); }
   aimZone(); refreshScreens();
+  if (!save && !off) setTimeout(() => { if (mode === 'play') showDialog(CT.currentStory()); }, 1500);
 }
 let offlineAmt = 0;
 function aimZone() { $('aimHint').classList.toggle('hidden', !SET.manualAim); }
@@ -300,7 +315,7 @@ function bind() {
   on('continueBtn', () => startFrom(loadSave()));
   on('newBtn', () => { if (loadSave()) showScreen('sNew', 'sTitle'); else startFrom(null); });
   on('newYes', () => startFrom(null)); on('newNo', () => showScreen('sTitle'));
-  for (const [id, scr, fn] of [['tDaily', 'sDaily', renderDaily], ['tSpin', 'sSpin', renderSpin], ['tShop', 'sShop', renderShop], ['tHero', 'sHero', renderHero], ['tSettings', 'sSettings', renderSettings], ['tHelp', 'sHelp', null],
+  for (const [id, scr, fn] of [['tDaily', 'sDaily', renderDaily], ['tSpin', 'sSpin', renderSpin], ['tShop', 'sShop', renderShop], ['tHero', 'sHero', renderHero], ['tSettings', 'sSettings', renderSettings], ['tColl', 'sColl', renderColl], ['tAch', 'sAch', renderAch], ['tPass', 'sPass', renderPass], ['mColl', 'sColl', renderColl], ['mAch', 'sAch', renderAch], ['mPass', 'sPass', renderPass], ['mPrestige', 'sPrestige', renderPrestige],
     ['hShop', 'sShop', renderShop], ['hHero', 'sHero', renderHero], ['hDaily', 'sDaily', renderDaily], ['hSpin', 'sSpin', renderSpin],
     ['mShop', 'sShop', renderShop], ['mHero', 'sHero', renderHero], ['mDaily', 'sDaily', renderDaily], ['mSpin', 'sSpin', renderSpin], ['mSettings', 'sSettings', renderSettings], ['mHelp', 'sHelp', null]])
     on(id, () => { const back = mode === 'title' ? 'sTitle' : id[0] === 'h' ? 'play' : 'sMenu'; showScreen(scr, back); if (fn) fn(); });
@@ -310,6 +325,10 @@ function bind() {
   on('saveBtn', doSave); on('mSave', doSave);
   on('mQuit', () => { if (safeToSave()) checkpoint(false); mode = 'title'; setMood('calm'); showScreen('sTitle'); });
   on('loadCk', () => startFrom(loadSave())); on('victoryOk', closeScreens);
+  on('dlgOk', () => goBack()); $('kingTalk').onclick = () => $('kingTalk').classList.remove('show'); $('storyCard').onclick = () => showDialog(CT.currentStory());
+  on('passPrem', () => { CT.passState().prem = true; snd('big'); toast('👑 Premium Royal Pass unlocked!'); renderPass(); });
+  on('presGo', () => { if (!CT.canPrestige()) return; const ns = CT.prestigeSave(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(ns)); } catch (e) { } startFrom(ns); banner('👑', 'KINGDOM ASCENDED!', 'Crowns: ' + G.S.crowns + '. Rebuild stronger than ever!'); });
+  document.querySelectorAll('#sColl .tab').forEach(b => b.onclick = () => { collTab = b.dataset.t; renderColl(); });
   on('claimDaily', () => { const r = SY.claimDaily(); if (r) { snd('big'); toast('🎁 Day ' + (r.day + 1) + ': ' + r.got.join(', ')); renderDaily(); refreshScreens(); } });
   on('spinBtn', doSpinAnim);
   on('offOk', () => { G.S.coins += offlineAmt; snd('coin'); closeScreens(); }); on('offX2', () => { G.S.coins += offlineAmt * 2; snd('big'); closeScreens(); });
@@ -353,6 +372,41 @@ window.__onBack = function () {
 };
 window.__appPause = function () { if (mode === 'play') showScreen('sMenu', 'play'); if (G.S && safeToSave() && mode !== 'title' && mode !== 'boot') checkpoint(false); };
 
+/* ---- release B screens ---- */
+let collTab = 'pet';
+function renderColl() {
+  document.querySelectorAll('#sColl .tab').forEach(b => b.classList.toggle('on', b.dataset.t === collTab));
+  const S = G.S, T = collTab === 'pet' ? PETS : collTab === 'mount' ? MOUNTS : collTab === 'skin' ? SKINS : TSKINS, own = collTab === 'pet' ? S.pets : collTab === 'mount' ? S.mounts : collTab === 'skin' ? S.skins : S.tskins, cur = collTab === 'pet' ? S.pet : collTab === 'mount' ? S.mount : collTab === 'skin' ? S.skin : S.tskin;
+  let h = '';
+  if (collTab === 'pet' && S.pet) { const lv = S.petLv[S.pet] || 1; h += `<div class="sub">${PETS[S.pet].icon} ${PETS[S.pet].name} level ${lv}/10 ${lv < 10 ? `<button class="mini" id="petUp">⬆ Level up 💎${CT.petLvCost(lv)}</button>` : ''}</div>`; }
+  for (const id in T) { const it = T[id], has = own.includes(id), on = cur === id, ic = it.icon || (collTab === 'skin' ? '🛡️' : '🏰');
+    const btn = on ? 'EQUIPPED' : has ? 'Equip' : it.cost < 0 ? 'Royal Pass' : '💎 ' + fmt(it.cost);
+    h += `<div class="coll ${on ? 'on' : ''}"><div class="ci">${ic}</div><div class="cn"><b>${it.name}</b><small>${it.desc || (collTab === 'skin' ? 'Armor colors for your knight' : 'New look for all your towers')}</small></div><button data-c="${id}" ${on || it.cost < 0 && !has ? 'disabled' : ''}>${btn}</button></div>`; }
+  $('collList').innerHTML = h;
+  $('collList').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const r = CT.buyThing(collTab, b.dataset.c); toast(r.ok ? '✅ ' + r.msg : '⚠ ' + r.msg, true); if (r.ok) snd('level'); renderColl(); refreshScreens(); });
+  const pu = $('petUp'); if (pu) pu.onclick = () => { if (CT.upgradePet()) { snd('level'); renderColl(); refreshScreens(); } else toast('⚠ Not enough gems', true); };
+}
+function renderAch() {
+  const done = ACH.filter(CT.achDone).length; $('achSum').textContent = `${done} / ${ACH.length} trophies · ${CT.achUnclaimed()} rewards to claim`;
+  const list = ACH.slice().sort((a, b) => (G.S.ach[a.id] ? 2 : CT.achDone(a) ? 0 : 1) - (G.S.ach[b.id] ? 2 : CT.achDone(b) ? 0 : 1));
+  $('achList').innerHTML = list.map(a => { const d = CT.achDone(a), c = G.S.ach[a.id], v = CT.achStat(a.stat); return `<div class="ach ${d ? 'done' : ''} ${c ? 'claimed' : ''}"><div class="ai">${a.icon}</div><div class="an"><b>${a.name}</b><small>${a.desc} · ${fmt(Math.min(v, a.n))}/${fmt(a.n)}</small></div>${d && !c ? `<button data-a="${a.id}">+${a.gems}💎</button>` : c ? '✓' : `<small>+${a.gems}💎</small>`}</div>`; }).join('');
+  $('achList').querySelectorAll('[data-a]').forEach(b => b.onclick = () => { if (CT.claimAch(b.dataset.a)) { snd('coin'); renderAch(); refreshScreens(); } });
+}
+function rwTxt(r) { if (!r) return ''; const o = []; if (r.coinMin) o.push('🪙 ' + fmt(L.earnRate() * 60 * r.coinMin)); if (r.gems) o.push('💎 ' + r.gems); if (r.spins) o.push('🎡 ' + r.spins); if (r.item !== undefined) o.push(['', '', 'Rare', 'Epic', 'Legendary'][r.item] + ' gear'); if (r.skin) o.push('👕 ' + SKINS[r.skin].name); return o.join('<br>'); }
+function renderPass() {
+  const P = CT.passState(), tier = CT.passTier(); $('passSum').textContent = `Tier ${tier} / ${PASS_TIERS} · Season ends in ${CT.passDaysLeft()} days · earn XP from kills, quests, raids, dungeons`;
+  $('passFill').style.width = (tier >= PASS_TIERS ? 100 : (P.xp % PASS_XP) / PASS_XP * 100) + '%'; $('passPrem').classList.toggle('hidden', P.prem);
+  $('passList').innerHTML = `<div class="ptier"><span></span><b>FREE</b><b>👑 PREMIUM</b></div>` + PASS.map(p => { const ok = p.t <= tier, gf = P.cf.includes(p.t), gp = P.cp.includes(p.t);
+    return `<div class="ptier"><b>${p.t}</b><div class="pr ${gf ? 'got' : ok ? 'ok' : 'lock'}" data-p="${p.t}" data-m="0">${rwTxt(p.free)}${gf ? ' ✓' : ''}</div><div class="pr prem ${gp ? 'got' : ok && P.prem ? 'ok' : 'lock'}" data-p="${p.t}" data-m="1">${rwTxt(p.prem)}${gp ? ' ✓' : P.prem ? '' : ' 🔒'}</div></div>`; }).join('');
+  $('passList').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const r = CT.claimPass(+b.dataset.p, b.dataset.m === '1'); if (r) { snd('big'); toast('🎖️ ' + r.join(', ')); renderPass(); refreshScreens(); } });
+}
+function renderPrestige() {
+  const can = CT.canPrestige(); $('presGo').disabled = !can;
+  $('presTxt').innerHTML = can ? `Rebuild your kingdom from the start with royal power.<br><br>You gain <b style="color:#ffd23a">+${CT.crownGain()} 👑 Crowns</b> (each gives +5% damage, coins, towers and army).<br>You keep: gems, gear, hero level, skills, pets, mounts, skins, trophies and perks.<br>Carrots get 35% tougher each time.<br><br>Crowns now: ${G.S.crowns}` : 'Defeat the Carrot King or reach 85% kingdom progress to ascend. Each ascension gives permanent 👑 Crowns.';
+}
+let ktTimer = null;
+function showDialog(m) { if (!m) return; $('ktTxt').textContent = m.d; $('ktTask').textContent = '📜 ' + m.t; $('kingTalk').classList.add('show'); $('tip').classList.remove('show'); clearTimeout(ktTimer); ktTimer = setTimeout(() => $('kingTalk').classList.remove('show'), 9000); }
+
 /* ---------------- main loop ---------------- */
 let last = performance.now(), T = 0, running = false;
 function frame(now) {
@@ -362,7 +416,7 @@ function frame(now) {
     saveAge += dt; if (saveAge > 180 && safeToSave()) checkpoint(false);
     if (G.paying > 0 && Math.random() < 0.5) snd('pay');
   } else if (mode === 'title') { G.tod = (G.tod + dt / 300) % 1; }
-  const evs = G.events.splice(0);
+  const evs = G.events.splice(0); CT.resetEvIdx();
   R.handleEvents(evs); uiEvents(evs);
   R.render(dt, T, mode === 'title' ? 'title' : 'play');
   if (mode !== 'title') { updateHUD(dt); updateEdgeArrows(); } else tickBanner(dt);

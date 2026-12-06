@@ -6,6 +6,8 @@ import { G, padVisible, padCost, padMax, weapon, armyInfo, heroStats, lv, buildD
 import { buildTextures, TEX, triMat, updateMatTime } from './textures.js';
 import { initEnv, updateEnv, envRender, envResize, setGrassHoles, ENV } from './env.js';
 import { WATER } from './world.js';
+import { initExtras, syncExtras, mountBody, makeWing } from './extras.js';
+import { SKINS, TSKINS, MOUNTS } from './data2.js';
 
 const V = THREE.Vector3, C3 = THREE.Color;
 export let renderer, scene, camera, QUAL;
@@ -64,7 +66,7 @@ export function initRender(canvas, quality) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; scene.add(sun); scene.add(sun.target);
   buildTextures(quality); makeMats();
   QUAL = initEnv(scene, renderer, camera, quality, { sun, hemi });
-  buildDecor(); buildBridges(); buildCastle(); buildInstancing(); buildHero(); buildTelegraphs();
+  buildDecor(); buildBridges(); buildCastle(); buildInstancing(); buildHero(); buildTelegraphs(); initExtras(scene);
   guideArrow = new THREE.Mesh(cone(0.9, 2, 4), emiMat(0xffd23a, 1.6)); guideArrow.rotation.x = Math.PI; scene.add(guideArrow);
   resize();
 }
@@ -263,27 +265,33 @@ function weaponGeo(tier) {
   }
   return m.geo();
 }
+let heroWings = [], heroFly = false;
+const heroKey = () => 'm' + lv('stable') + (G.S.mount || 'horse') + (G.S.skin || 'blue');
 function rebuildHero() {
   while (heroG.children.length) heroG.remove(heroG.children[0]);
-  heroLegs = [];
-  const st = G.pads.length ? lv('stable') : 0, c = mountColors(st);
-  const horse = new Mk();
-  horse.add(new THREE.CapsuleGeometry(0.85, 2.2, 6, 12), c.body, 0, 2.2, 0, 0, 0, Math.PI / 2);
-  horse.add(new THREE.CapsuleGeometry(0.4, 1.2, 4, 8), c.body, 1.55, 3.2, 0, 0, 0, -0.55).add(new THREE.CapsuleGeometry(0.33, 0.9, 4, 8), c.body, 2.3, 3.95, 0, 0, 0, -1.3);
-  horse.add(box(0.22, 1.5, 0.18), c.mane, 1.3, 3.45, 0, 0, 0, -0.55).add(new THREE.CapsuleGeometry(0.15, 0.9, 3, 6), c.mane, -1.85, 2.2, 0, 0, 0, 0.6);
-  horse.add(sph(0.08, 0), 0x111111, 2.45, 4.1, 0.28).add(sph(0.08, 0), 0x111111, 2.45, 4.1, -0.28);
-  horse.add(cone(0.1, 0.35, 4), c.mane, 2.05, 4.45, 0.18).add(cone(0.1, 0.35, 4), c.mane, 2.05, 4.45, -0.18);
-  if (c.horn) horse.add(cone(0.12, 0.9, 6), 0xffffff, 2.5, 4.55, 0, 0, 0, -0.6);
-  if (c.armor) horse.add(box(1.8, 1, 1.85), c.armor, 0.1, 2.5, 0).add(box(0.7, 0.5, 0.65), c.armor, 2.25, 4.0, 0, 0, 0, -0.25);
-  horse.add(box(1.4, 0.3, 1.9), 0x1f47b8, 0, 3.1, 0).add(box(1.4, 0.08, 1.95), 0xffd23a, 0, 2.97, 0);
-  horse.add(box(0.7, 1.2, 0.8), 0x2f5fcf, 0, 3.9, 0).add(box(0.25, 1.2, 1.1), 0x16388f, -0.45, 3.75, 0);
-  horse.add(sph(0.38, 1), 0xf0c8a0, 0.05, 4.8, 0).add(sph(0.42, 1), 0xc8ccd4, 0, 4.95, 0, 0, 0, 0, 1, 0.7, 1).add(box(0.5, 0.25, 0.12), 0x2f62d0, -0.2, 5.35, 0, 0, 0, 0.4);
-  horse.add(box(0.3, 0.8, 0.25), 0x2f5fcf, 0.1, 3.2, 0.45).add(box(0.3, 0.8, 0.25), 0x2f5fcf, 0.1, 3.2, -0.45);
-  heroG.add(horse.mesh(MAT_S));
-  const legGeo = new Mk().add(cyl(0.16, 0.12, 1.7, 7), c.legs, 0, -0.85, 0).add(cyl(0.17, 0.18, 0.22, 7), 0x2a1a0e, 0, -1.7, 0).geo();
-  for (const [x, z] of [[1.1, 0.4], [1.1, -0.4], [-1.1, 0.4], [-1.1, -0.4]]) { const p = new THREE.Group(); p.position.set(x, 1.85, z); const l = new THREE.Mesh(legGeo, MAT_S); l.castShadow = true; p.add(l); heroG.add(p); heroLegs.push(p); }
-  heroAim = new THREE.Group(); heroAim.position.set(0.2, 4.15, 0); heroG.add(heroAim);
-  heroWeaponKey = ''; heroMountKey = 'm' + st;
+  heroLegs = []; heroWings = []; heroFly = false;
+  const st = G.pads.length ? lv('stable') : 0, sk = SKINS[G.S.skin] || SKINS.blue, mt = G.S.mount || 'horse';
+  const body = new Mk(); let dy = 0, legs;
+  if (mt === 'horse') {
+    const c = mountColors(st);
+    body.add(new THREE.CapsuleGeometry(0.85, 2.2, 6, 12), c.body, 0, 2.2, 0, 0, 0, Math.PI / 2);
+    body.add(new THREE.CapsuleGeometry(0.4, 1.2, 4, 8), c.body, 1.55, 3.2, 0, 0, 0, -0.55).add(new THREE.CapsuleGeometry(0.33, 0.9, 4, 8), c.body, 2.3, 3.95, 0, 0, 0, -1.3);
+    body.add(box(0.22, 1.5, 0.18), c.mane, 1.3, 3.45, 0, 0, 0, -0.55).add(new THREE.CapsuleGeometry(0.15, 0.9, 3, 6), c.mane, -1.85, 2.2, 0, 0, 0, 0.6);
+    body.add(sph(0.08, 0), 0x111111, 2.45, 4.1, 0.28).add(sph(0.08, 0), 0x111111, 2.45, 4.1, -0.28).add(cone(0.1, 0.35, 4), c.mane, 2.05, 4.45, 0.18).add(cone(0.1, 0.35, 4), c.mane, 2.05, 4.45, -0.18);
+    if (c.horn) body.add(cone(0.12, 0.9, 6), 0xffffff, 2.5, 4.55, 0, 0, 0, -0.6);
+    if (c.armor) body.add(box(1.8, 1, 1.85), c.armor, 0.1, 2.5, 0).add(box(0.7, 0.5, 0.65), c.armor, 2.25, 4.0, 0, 0, 0, -0.25);
+    body.add(box(1.4, 0.3, 1.9), sk.cape, 0, 3.1, 0).add(box(1.4, 0.08, 1.95), 0xffd23a, 0, 2.97, 0);
+    legs = { c: c.legs, len: 1.7, pos: [[1.1, 0.4], [1.1, -0.4], [-1.1, 0.4], [-1.1, -0.4]], y: 1.85 };
+  } else { const r = mountBody(mt, body); dy = r.dy; legs = r.legs; if (r.wings) { heroWings = [makeWing(r.wings, 1), makeWing(r.wings, -1)]; } heroFly = !!r.fly; }
+  body.add(box(0.7, 1.2, 0.8), sk.body, 0, 3.9 + dy, 0).add(box(0.25, 1.2, 1.1), sk.cape, -0.45, 3.75 + dy, 0);
+  body.add(sph(0.38, 1), 0xf0c8a0, 0.05, 4.8 + dy, 0).add(sph(0.42, 1), G.S.skin === 'golden' ? 0xffd23a : 0xc8ccd4, 0, 4.95 + dy, 0, 0, 0, 0, 1, 0.7, 1).add(box(0.5, 0.25, 0.12), sk.cape, -0.2, 5.35 + dy, 0, 0, 0, 0.4);
+  body.add(box(0.3, 0.8, 0.25), sk.body, 0.1, 3.2 + dy, 0.45).add(box(0.3, 0.8, 0.25), sk.body, 0.1, 3.2 + dy, -0.45);
+  heroG.add(body.mesh(MAT_S));
+  const lr = legs.r || 0.16, legGeo = new Mk().add(cyl(lr, lr * 0.75, legs.len, 7), legs.c, 0, -legs.len / 2, 0).add(cyl(lr + 0.01, lr + 0.02, 0.22, 7), 0x2a1a0e, 0, -legs.len, 0).geo();
+  for (const [x, z] of legs.pos) { const p = new THREE.Group(); p.position.set(x, legs.y, z); const l = new THREE.Mesh(legGeo, MAT_S); l.castShadow = true; p.add(l); heroG.add(p); heroLegs.push(p); }
+  for (const w of heroWings) heroG.add(w);
+  heroAim = new THREE.Group(); heroAim.position.set(0.2, 4.15 + dy, 0); heroG.add(heroAim);
+  heroWeaponKey = ''; heroMountKey = heroKey();
 }
 function syncHeroWeapon() { const W = weapon(); const key = 'w' + W.tier; if (key !== heroWeaponKey) { heroWeaponKey = key; while (heroAim.children.length) heroAim.remove(heroAim.children[0]); const wm = new THREE.Mesh(weaponGeo(W.tier), W.tier === 7 ? MAT_S : MAT); wm.castShadow = true; heroAim.add(wm); } }
 
@@ -334,7 +342,7 @@ function getPadView(p) {
 }
 function towerModel(p) {
   const T = TT[p.tt], l = p.l, h = 5.2 + l * 0.35, gold = l >= 10, m = new MkM();
-  const stone = l >= 7 ? 0xd2ccbf : 0xbab3a6, trim = l >= 4 ? 0xd8a83a : 0x8f8a80, roofC = gold ? 0xe8b83a : T.col;
+  const TS = TSKINS[G.S.tskin] || TSKINS.classic, stone = G.S.tskin === 'dark' ? 0x6a6470 : l >= 7 ? 0xd2ccbf : 0xbab3a6, trim = l >= 4 ? 0xd8a83a : 0x8f8a80, roofC = TS.roof || (gold ? 0xe8b83a : T.col);
   m.add('stone', cyl(2.6, 3, 1, 12), 0x9a948a, 0, 0.5).add('stone', cyl(2.05, 2.45, h, 14), stone, 0, h / 2 + 0.5).add('plain', cyl(2.5, 2.5, 0.35, 14), trim, 0, h + 0.6);
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; m.add('stone', box(0.75, 0.85, 0.7), stone, Math.cos(a) * 2.15, h + 1.2, Math.sin(a) * 2.15, 0, -a); }
   m.add('wood', box(0.3, 1.1, 0.8), 0x4a3220, 0, 1.05, 2.25).add('plain', box(0.22, 0.8, 0.5), 0x1a1612, 0, h * 0.62, 2.07).add('plain', box(0.22, 0.8, 0.5), 0x1a1612, 0, h * 0.62, -2.07);
@@ -471,6 +479,9 @@ export function handleEvents(evs) {
       case 'bossFan': ringFx(d.x, d.z, 10, 0x7aff4a, 0.4); break;
       case 'summon': ringFx(d.x, d.z, 6, 0xc08aff, 0.5); burst(d.x, 1, d.z, 0x8a5a2a, 14, 8, 0.4); break;
       case 'loot': flash(G.hero.x, 3, G.hero.z, RARITY[d.it.r].hex, 2.2, 0.3); break;
+      case 'look': rebuildAll(); break;
+      case 'dungeonIn': case 'dungeonOut': camX = G.hero.x; camZ = G.hero.z; break;
+      case 'treasure': confetti(d.x, 1, d.z, 40); burst(d.x, 0.5, d.z, 0x8a6a3a, 20, 8, 0.4); break;
       case 'hlevel': confetti(G.hero.x, 6, G.hero.z, 60); ringFx(G.hero.x, G.hero.z, 10, 0x4ad0ff, 0.8); break;
     }
   }
@@ -500,13 +511,14 @@ export function render(dt, t, mode) {
   updateMatTime(timeMats, t);
   MAT_GLASS.emissiveIntensity = 0.1 + env.night * 2.2;
   castleFlags.forEach((f, i) => { f.rotation.y = Math.sin(t * 3 + i) * 0.35; });
-  if (heroMountKey !== 'm' + lv('stable')) rebuildHero();
+  if (heroMountKey !== heroKey()) rebuildHero();
   syncHeroWeapon();
   heroG.visible = !h.dead;
   const bob = h.moving ? Math.abs(Math.sin(h.anim * 13)) * 0.3 : Math.sin(t * 2) * 0.03;
-  heroG.position.set(h.x, bob + (h.jy || 0), h.z); heroG.rotation.y = -h.face; heroG.scale.setScalar(1.3);
+  heroG.position.set(h.x, bob + (h.jy || 0) + (heroFly ? 3.2 + Math.sin(t * 2) * 0.4 : 0), h.z); heroG.rotation.y = -h.face; heroG.scale.setScalar(1.3);
+  heroWings.forEach(w => { w.rotation.x = w.userData.side * (Math.sin(t * (h.moving ? 9 : 4)) * 0.6); });
   heroG.rotation.z = h.dashT > 0 ? -0.15 : 0;
-  heroLegs.forEach((lg, i) => { lg.rotation.z = h.moving ? Math.sin(h.anim * 13 + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.6 : 0; });
+  heroLegs.forEach((lg, i) => { lg.rotation.z = heroFly ? 0.5 : h.moving ? Math.sin(h.anim * 13 + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.6 : 0; });
   heroAim.rotation.y = -(h.aim - h.face);
   heroAura.visible = G.cryT > 0 && !h.dead; if (heroAura.visible) { heroAura.position.set(h.x, 0.3, h.z); heroAura.rotation.y = t * 2; heroAura.material.opacity = 0.35 + Math.sin(t * 8) * 0.15; }
   if (h.dashT > 0) for (let i = 0; i < 3; i++) spawnPart(h.x + (Math.random() - 0.5) * 2, 0.6, h.z + (Math.random() - 0.5) * 2, 0, 3, 0, 0xc8b48a, 0.5, 0.5, 2);
@@ -576,6 +588,7 @@ export function render(dt, t, mode) {
   fin(IM.splat, nsp);
   for (const r of ringPool) { if (r.life <= 0) { r.m.visible = false; continue; } r.life -= dt; const f = Math.max(0, r.life / r.max); const s = r.r * (1.15 - f * 0.6); r.m.scale.set(s, 1, s); r.m.material.opacity = f * 0.9; }
   for (const b of beamPool) { if (b.life <= 0) { b.m.visible = false; continue; } b.life -= dt; b.m.material.opacity = Math.max(0, b.life / b.max); }
+  syncExtras(dt, t, fogR, env.night);
   envRender();
 }
 
@@ -593,3 +606,5 @@ const projV = new V();
 export function toScreen(x, y, z) { projV.set(x, y, z).project(camera); return { x: (projV.x + 1) / 2 * window.innerWidth, y: (1 - projV.y) / 2 * window.innerHeight, behind: projV.z > 1 }; }
 export function getCoinPulse() { const v = coinPulse; coinPulse = 0; return v; }
 export { ENV };
+
+export const R3 = { MkM, Mk, box, cyl, cone, sph, emiMat, MAT_S, house };

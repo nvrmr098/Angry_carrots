@@ -2,6 +2,7 @@
 import { RINGS, MAX_RING, BIOMES, ET, ETYPES, TT, TORD, WEAP, ST, PK, EXPAND_COST, PERKS, perkCost, CODES, DAY_LEN, DUSK, BOSSES, ABIL } from './data.js';
 import { initWater, waterAt } from './world.js';
 import { recalcBonus, addXP, rollRarity, makeItem, addItem } from './systems.js';
+import { contentUpdate, ensureState, resetEvIdx } from './content.js';
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -140,7 +141,7 @@ export function stormStats() {
   const s = lv('shrine'), W = weapon();
   return { cd: 28 * (1 - 0.045 * s) * (1 - 0.06 * perk('storm')), n: 16 + 4 * s, dmg: W.dmg * W.rate * (W.pellets || 1) * 0.8 * (1 + 0.15 * s) };
 }
-function threat() { const P = progress(), r = G.S.ring; return { hp: (1 + 0.3 * (r - 1)) * (1 + 20 * Math.pow(P, 1.5)), dmg: (1 + 0.25 * (r - 1)) * (1 + 5 * P) }; }
+function threat() { const P = progress(), r = G.S.ring; return { hp: (1 + 0.3 * (r - 1)) * (1 + 20 * Math.pow(P, 1.5)) * (1 + 0.35 * (G.S.prestige || 0)), dmg: (1 + 0.25 * (r - 1)) * (1 + 5 * P) }; }
 function totalIncome() { let s = 0; for (const p of G.pads) if (p.kind === 'mine' && p.l > 0 && padVisible(p)) s += mineRate(p); return s; }
 export function earnRate() { return Math.max(2, G.S.ern || 2); }
 export function minRemaining() {
@@ -168,6 +169,7 @@ export function initGame(save) {
   G.padT = 0; G.curPad = null; G.tod = G.S.tod || 0.3; G.combo = { n: 0, t: 0 }; G.ab = { charge: 0, slam: 0, cry: 0 }; G.cryT = 0; G.tele = []; G.loot = [];
   G.raidT = ((((DUSK - G.tod) % 1) + 1) % 1) * DAY_LEN;
   refreshCostMul();
+  ensureState(); recalcBonus(); resetEvIdx();
   rebuildArmy(true);
   if (!G.S.quests || !G.S.quests.length) { G.S.quests = []; for (let i = 0; i < 3; i++) G.S.quests.push(makeQuest(i)); }
   G.income = totalIncome();
@@ -420,6 +422,7 @@ function updateEnemies(dt) {
       }
     }
     let tg = e.tgt; if (tg && (tg.dead)) { tg = e.tgt = null; }
+    if (!tg && G.dungeon && !h.dead) tg = h;
     const tx = tg ? tg.x : 0, tz = tg ? tg.z : 0;
     const reach = tg ? (e.T.ranged ? e.T.ranged : e.r + 1.3) : (e.T.ranged ? Math.max(e.T.ranged, 10 + e.r) : 9.5 + e.r);
     const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz) || 1;
@@ -596,7 +599,7 @@ function updateTutorial() {
 export function update(dt) {
   if (G.over) return;
   G.time += dt; G.S.time += dt; G.frame = (G.frame || 0) + 1;
-  G.tod = (G.tod + dt / DAY_LEN) % 1; G.S.tod = G.tod;
+  if (!G.dungeon) { G.tod = (G.tod + dt / DAY_LEN) % 1; G.S.tod = G.tod; }
   if (G.combo.n) { G.combo.t -= dt; if (G.combo.t <= 0) { G.combo.n = 0; } }
   if (G.cryT > 0) G.cryT -= dt;
   for (const k in G.ab) if (G.ab[k] > 0) G.ab[k] -= dt;
@@ -609,8 +612,8 @@ export function update(dt) {
     let mx = G.joy.x, mz = G.joy.z; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
     h.moving = ml > 0.1;
     if (h.moving) { h.x += mx * hs.spd * dt; h.z += mz * hs.spd * dt; h.face = Math.atan2(mz, mx); h.anim += dt; }
-    const R = RINGS[G.S.ring] - 1.5, hr = Math.hypot(h.x, h.z); if (hr > R) { h.x *= R / hr; h.z *= R / hr; }
-    if (hr < 10.5) { const k = 10.5 / Math.max(hr, 0.01); h.x *= k; h.z *= k; }
+    if (!G.dungeon) { const R = RINGS[G.S.ring] - 1.5, hr = Math.hypot(h.x, h.z); if (hr > R) { h.x *= R / hr; h.z *= R / hr; }
+    if (hr < 10.5) { const k = 10.5 / Math.max(hr, 0.01); h.x *= k; h.z *= k; } }
     h.hurtT += dt; if (h.hurtT > 4) h.hp = Math.min(hs.maxhp, h.hp + hs.maxhp * 0.06 * dt);
   }
   G.castle.hurtT += dt;
@@ -621,13 +624,14 @@ export function update(dt) {
   const cs = castleStats(); G.castle.cd -= dt;
   if (G.castle.cd <= 0) { const tg = nearest(0, 0, cs.range); if (tg) { G.castle.cd = 1 / cs.rate; for (const sx of [-6, 6]) G.proj.push({ k: 'carrow', x: sx, z: -2, y: 12, tg, spd: 50, dmg: cs.dmg, life: 2 }); } }
   if (G.castle.hurtT > 6) G.castle.hp = Math.min(cs.maxhp, G.castle.hp + cs.maxhp * 0.01 * dt);
-  updatePads(dt);
+  if (!G.dungeon) updatePads(dt);
   updateSoldiers(dt);
-  updateSpawns(dt);
+  if (!G.dungeon) updateSpawns(dt);
   updateEnemies(dt);
   updateProjectiles(dt);
   updateDrops(dt);
   updateTele(dt);
+  contentUpdate(dt);
   // mines
   G.mineT += dt; if (G.income > 0) { const g = G.income * dt; G.S.coins += g; G.S.st.coinsEarned += g; G.baseEarned = (G.baseEarned || 0) + g; }
   if (G.mineT > 4) { G.mineT = 0; for (const p of G.pads) if (p.kind === 'mine' && p.l && padVisible(p)) emit('mineTick', { pad: p, v: Math.round(mineRate(p) * 4) }); }
@@ -660,15 +664,15 @@ export function abilityCd(k) { return k === 'storm' ? G.stormCd : G.ab[k]; }
 export function abilityMax(k) { if (k === 'storm') return stormStats().cd; const sk = G.S.skills || {}; return (ABIL[k].cd - (k === 'charge' ? 0.5 * (sk.chargeM || 0) : 0)) * cdMul(); }
 export function useAbility(k) {
   const h = G.hero; if (h.dead || G.over) return false;
-  if (k === 'storm') return useStorm();
+  if (k === 'storm') { const ok = useStorm(); if (ok) G.S.st.abil = (G.S.st.abil || 0) + 1; return ok; }
   if (G.ab[k] > 0 || h.dashT > 0 || h.jumpT > 0) return false;
-  G.ab[k] = abilityMax(k);
+  G.ab[k] = abilityMax(k); G.S.st.abil = (G.S.st.abil || 0) + 1;
   if (k === 'charge') { h.dashT = 0.38; h.dashA = moveDir(); h.face = h.dashA; h.inv = 0.45; h.hitSet = []; emit('charge', {}); }
   else if (k === 'slam') { const a = moveDir(), d = 11; h.jumpT = 0.6; h.jumpMax = 0.6; h.jx0 = h.x; h.jz0 = h.z; h.jx1 = h.x + Math.cos(a) * d; h.jz1 = h.z + Math.sin(a) * d; h.inv = 0.7; h.face = a; emit('jump', {}); }
   else if (k === 'cry') { G.cryT = 8 + (G.B.cryT || 0); const hs = heroStats(); h.hp = Math.min(hs.maxhp, h.hp + hs.maxhp * 0.25); for (const s of G.soldiers) if (!s.dead) s.hp = Math.min(s.max, s.hp + s.max * 0.4); emit('cry', { x: h.x, z: h.z }); }
   return true;
 }
-function clampHero() { const h = G.hero, R = RINGS[G.S.ring] - 1.5, hr = Math.hypot(h.x, h.z); if (hr > R) { h.x *= R / hr; h.z *= R / hr; } if (hr < 10.5) { const k = 10.5 / Math.max(hr, 0.01); h.x *= k; h.z *= k; } }
+function clampHero() { if (G.dungeon) return; const h = G.hero, R = RINGS[G.S.ring] - 1.5, hr = Math.hypot(h.x, h.z); if (hr > R) { h.x *= R / hr; h.z *= R / hr; } if (hr < 10.5) { const k = 10.5 / Math.max(hr, 0.01); h.x *= k; h.z *= k; } }
 function moveSpecial(dt) {
   const h = G.hero;
   if (h.dashT > 0) {
