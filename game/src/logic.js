@@ -7,6 +7,7 @@ import { migratePads } from './migrate.js';
 import { recalcBonus, addXP, rollRarity, makeItem, addItem } from './systems.js';
 import { contentUpdate, ensureState, resetEvIdx } from './content.js';
 import { initDay, updateDay } from './dayevents.js';
+import * as CI from './castlein.js';
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -123,18 +124,35 @@ export function weapon() {
   const l = lv('armory'), tier = Math.min(7, Math.floor(l / 5)), sub = l % 5 + (tier === 7 && l >= 35 ? 0 : 0);
   const W = WEAP[tier];
   const B = G.B || {}, cry = G.cryT > 0;
-  return { ...W, tier, sub, lvl: l + 1, range: W.range * 1.15, dmg: 2.4 * W.dmg * (1 + 0.04 * (G.S.hlvl - 1)) * (1 + 0.3 * sub) * (1 + 0.1 * perk('hdmg')) * (1 + (B.dmg || 0) / 100) * (cry ? 1.5 : 1), rate: W.rate * (1 + (B.rate || 0) / 100) * (cry ? 1.3 : 1) };
+  return { ...W, tier, sub, lvl: l + 1, range: Math.min(16, W.range * 0.55), dmg: CI.mul('dmg') * 2.4 * W.dmg * (1 + 0.04 * (G.S.hlvl - 1)) * (1 + 0.3 * sub) * (1 + 0.1 * perk('hdmg')) * (1 + (B.dmg || 0) / 100) * (cry ? 1.5 : 1), rate: W.rate * (1 + (B.rate || 0) / 100) * (cry ? 1.3 : 1) };
 }
 export function heroStats() {
   const st = lv('stable'), sm = lv('smith');
   const B = G.B || {};
-  return { spd: 19 * (1 + 0.07 * st) * (1 + 0.05 * perk('spd')) * (1 + (B.spd || 0) / 100), mag: (9 + 1.5 * st) * (1 + 0.2 * perk('mag')) * (1 + (B.mag || 0) / 100),
-    maxhp: Math.round(240 * (1 + 0.4 * sm) * (1 + (B.hp || 0) / 100) * (1 + 0.04 * (G.S.hlvl - 1))), armor: Math.min(0.6, 0.1 + 0.035 * sm) };
+  return { spd: CI.mul('spd') * 19 * (1 + 0.07 * st) * (1 + 0.05 * perk('spd')) * (1 + (B.spd || 0) / 100), mag: (9 + 1.5 * st) * (1 + 0.2 * perk('mag')) * (1 + (B.mag || 0) / 100),
+    maxhp: Math.round(CI.mul('hp') * 240 * (1 + 0.4 * sm) * (1 + (B.hp || 0) / 100) * (1 + 0.04 * (G.S.hlvl - 1))), armor: Math.min(0.6, 0.1 + 0.035 * sm) };
+}
+// from castle level 5 the castle fights with its own war machines, more every 5 levels
+export const CASTLE_ARMS = [
+  { lv: 5, name: 'Ballistas', icon: '🏹' }, { lv: 10, name: 'Cannons', icon: '💣' }, { lv: 15, name: 'Fire mortars', icon: '🔥' },
+  { lv: 20, name: 'Lightning spire', icon: '⚡' }, { lv: 25, name: 'Holy sunbeam', icon: '☀️' },
+];
+function castleWeapons(dt, cs) {
+  const c = cs.lvl, W = G.castleW || (G.castleW = [0, 0, 0, 0, 0]); if (c < 5 || G.dungeon) return;
+  for (let i = 0; i < 5; i++) { if (c < CASTLE_ARMS[i].lv) break; W[i] -= dt; if (W[i] > 0) continue;
+    const range = cs.range + 8 + i * 4, tg = nearest(0, 0, range); if (!tg) { W[i] = 0.3; continue; }
+    const base = cs.dmg;
+    if (i === 0) { W[i] = 1.6; for (const sx of [-8, 8]) G.proj.push({ k: 'tarrow', x: sx, z: sx > 0 ? -8 : 8, y: 16, tg, spd: 70, dmg: base * 3.5, life: 2 }); emit('shoot', { k: 'ballista', x: 0, z: 0 }); }
+    else if (i === 1) { W[i] = 2.4; for (const sx of [-8, 8]) { const t2 = nearest(sx * 2, 0, range) || tg; G.proj.push({ k: 'shell', sx, sz: 8, x: sx, z: 8, y: 12, tx: t2.x, tz: t2.z, t: 0, T: 0.9, h: 10, splash: 6, dmg: base * 4, life: 3 }); } emit('shoot', { k: 'cannon', x: 0, z: 8 }); }
+    else if (i === 2) { W[i] = 3.6; G.proj.push({ k: 'shell', sx: 0, sz: -1, x: 0, z: -1, y: 20, tx: tg.x, tz: tg.z, t: 0, T: 1.4, h: 22, splash: 9, dmg: base * 7, life: 3, fire: true }); emit('shoot', { k: 'mortar', x: 0, z: -1 }); }
+    else if (i === 3) { W[i] = 3; const hits = []; query(0, 0, range, e => { if (!e.dead && hits.length < 6 && e.x * e.x + e.z * e.z < range * range) hits.push(e); }); for (const e of hits) damage(e, base * 6, true); emit('castleZap', { pts: hits.map(e => [e.x, e.z]) }); }
+    else { W[i] = 3.2; let best = null; query(0, 0, range, e => { if (!e.dead && (!best || e.max > best.max)) best = e; }); if (best) { splashAt(best.x, best.z, 7, base * 14, true, false); emit('sunbeam', { x: best.x, z: best.z }); } }
+  }
 }
 export function castleStats() {
   const c = lv('castle');
   const r = G.S.ring, P = G.totalMax ? progress() : 0;
-  return { maxhp: Math.round(220 * (1 + 0.6 * c) * (1 + 0.15 * perk('fort')) * (1 + 0.45 * (r - 1)) * (1 + 2.5 * P)), dmg: 5 * (1 + 0.7 * c) * (1 + 0.3 * (r - 1)) * (1 + 4 * P), rate: 1.2 + 0.1 * c, range: 40 };
+  return { maxhp: Math.round(CI.mul('castle') * 220 * (1 + 0.45 * c) * (1 + 0.15 * perk('fort')) * (1 + 0.45 * (r - 1)) * (1 + 2.5 * P)), dmg: 5 * (1 + 0.4 * c) * (1 + 0.3 * (r - 1)) * (1 + 4 * P), rate: 1.2 + 0.05 * c, range: 40, lvl: c };
 }
 export function towerStats(p) {
   const T = TT[p.tt], l = Math.max(1, p.l);
@@ -144,14 +162,14 @@ export function mineRate(p) { return p.l * 0.35 * (1 + 0.5 * (p.ring - 1)) * (1 
 export function armyInfo() {
   const l = lv('barracks'); if (!l) return { count: 0, tier: 0, mul: 1 };
   const tier = Math.min(4, Math.floor((l - 1) / 6)), sub = (l - 1) % 6;
-  return { count: Math.min(24, 1 + Math.ceil(l * 0.77)), tier, mul: (1 + 0.22 * sub) * (1 + 0.1 * perk('army')) * (1 + ((G.B && G.B.army) || 0) / 100) * (G.cryT > 0 ? 1.5 : 1) };
+  return { count: 5 * Math.min(24, 1 + Math.ceil(l * 0.77)), tier, mul: (1 + 0.22 * sub) * (1 + 0.1 * perk('army')) * (1 + ((G.B && G.B.army) || 0) / 100) * (G.cryT > 0 ? 1.5 : 1) };
 }
 export function stormStats() {
   const s = lv('shrine'), W = weapon();
   return { cd: 28 * (1 - 0.045 * s) * (1 - 0.06 * perk('storm')), n: 16 + 4 * s, dmg: W.dmg * W.rate * (W.pellets || 1) * 0.8 * (1 + 0.15 * s) };
 }
 export function threat() { const P = progress(), r = G.S.ring; return { hp: 1.25 * (1 + 0.3 * (r - 1)) * (1 + 20 * Math.pow(P, 1.5)) * (1 + 0.35 * (G.S.prestige || 0)), dmg: 1.4 * (1 + 0.25 * (r - 1)) * (1 + 5 * P) }; }
-function totalIncome() { let s = 0; for (const p of G.pads) if (p.kind === 'mine' && p.l > 0 && !p.down && padVisible(p)) s += mineRate(p); return s; }
+function totalIncome() { let s = 0; for (const p of G.pads) if (p.kind === 'mine' && p.l > 0 && !p.down && padVisible(p)) s += mineRate(p); return s * CI.mul('coin'); }
 export function recalcIncome() { G.income = totalIncome(); }
 export function earnRate() { return Math.max(2, G.S.ern || 2); }
 export function minRemaining() {
@@ -178,7 +196,7 @@ export function initGame(save) {
   G.enemies = []; G.soldiers = []; G.proj = []; G.eproj = []; G.drops = []; G.chests = [];
   G.events = []; G.time = 0; G.over = false; G.chestT = 25; G.stormCd = 0; G.kingActive = false;
   G.padT = 0; G.curPad = null; G.tod = G.S.tod || 0.3; G.combo = { n: 0, t: 0 }; G.ab = { charge: 0, slam: 0, cry: 0 }; G.cryT = 0; G.tele = []; G.loot = [];
-  DF.initDirector(); DF.initDefense(); initDay(); G.giants = []; G.lostHero = G.lostCastle = false; if (!G.S.lives) G.S.lives = { hero: LIVES, castle: LIVES };
+  DF.initDirector(); DF.initDefense(); initDay(); G.inCastle = false; G.giants = []; G.lostHero = G.lostCastle = false; if (!G.S.lives) G.S.lives = { hero: LIVES, castle: LIVES };
   refreshCostMul();
   ensureState(); recalcBonus(); resetEvIdx();
   rebuildArmy(true);
@@ -196,7 +214,7 @@ function rebuildArmy(fresh) {
     G.soldiers.push({ i, tier: A.tier, x: fresh ? G.hero.x + rand(-3, 3) : rand(-4, 4), z: fresh ? G.hero.z + rand(2, 5) : 10, hp: Math.round(T.hp * A.mul), max: Math.round(T.hp * A.mul), dead: false, respT: 0, cd: rand(0, 1), tgt: null, retT: 0, face: 0, anim: rand(0, 6), moving: false });
   }
 }
-function slotPos(i) { const ring = Math.floor(i / 8), a = (i % 8) / 8 * Math.PI * 2 + ring * 0.4, r = 4.5 + ring * 2.8; return [G.hero.x + Math.cos(a) * r, G.hero.z + Math.sin(a) * r]; }
+function slotPos(i) { let ring = 0, cap = 8, j = i; while (j >= cap) { j -= cap; ring++; cap = 8 + ring * 6; } const a = j / cap * Math.PI * 2 + ring * 0.4, r = 4 + ring * 2.1; return [G.hero.x + Math.cos(a) * r, G.hero.z + Math.sin(a) * r]; }
 
 /* ---------------- spatial grid ---------------- */
 const CELL = 10; const grid = new Map();
@@ -402,7 +420,7 @@ function updateProjectiles(dt) {
         break; }
       case 'shell': {
         pr.t += dt; const f = Math.min(1, pr.t / pr.T); pr.x = pr.sx + (pr.tx - pr.sx) * f; pr.z = pr.sz + (pr.tz - pr.sz) * f; pr.y = 7 * (1 - f) + Math.sin(f * Math.PI) * pr.h;
-        if (f >= 1) { pr.done = true; splashAt(pr.tx, pr.tz, pr.splash, pr.dmg, false, false); }
+        if (f >= 1) { pr.done = true; splashAt(pr.tx, pr.tz, pr.splash, pr.dmg, false, false); if (pr.fire) { query(pr.tx, pr.tz, pr.splash + 2, e => { e.burnT = 4; e.burn = Math.max(e.burn || 0, pr.dmg * 0.15); }); emit('explode', { x: pr.tx, z: pr.tz, r: pr.splash, col: 0xff5a1a }); } }
         break; }
       case 'storm': {
         if (pr.delay > 0) { pr.delay -= dt; break; }
@@ -520,7 +538,7 @@ function updateSoldiers(dt) {
     s.moving = d > stop;
     if (s.moving) { const sp = hs.spd * (d > 15 ? 1.35 : 1.05) * dt; const m = Math.min(sp, d - stop); s.x += dx / d * m; s.z += dz / d * m; s.face = Math.atan2(dz, dx); }
     else if (s.tgt) { s.face = Math.atan2(dz, dx);
-      if (s.cd <= 0) { s.cd = 1 / T.rate; s.atk = 0.2; const dmg = T.dmg * A.mul * Math.pow(1.25, G.S.ring - 1);
+      if (s.cd <= 0) { s.cd = 1 / T.rate; s.atk = 0.2; const dmg = CI.mul('army') * 0.6 * T.dmg * A.mul * Math.pow(1.25, G.S.ring - 1);
         if (T.range) { G.proj.push({ k: 'sarrow', st: A.tier, x: s.x, z: s.z, y: 1.6, tg: s.tgt, spd: 50, dmg, life: 2 }); if (A.tier >= 3) emit('shoot', { k: 'musket', x: s.x, z: s.z }); }
         else { damage(s.tgt, dmg, false); emit('hit', { x: s.tgt.x, z: s.tgt.z, y: 1, col: 0xffffff }); } } }
     else if (!s.moving) s.face = h.face;
@@ -668,6 +686,7 @@ export function update(dt) {
   if (h.dashT > 0 || h.jumpT > 0) { moveSpecial(dt); }
   // hero
   if (G.castle.fallT > 0) G.castle.fallT -= dt;
+  CI.tickBuffs(dt);
   if (h.dead) { h.respT -= dt; if (h.respT <= 0 && !G.over) { h.dead = false; h.hp = hs.maxhp; h.x = 0; h.z = 14; h.inv = 2; emit('heroUp', {}); } }
   else if (!(h.dashT > 0 || h.jumpT > 0)) {
     let mx = G.joy.x, mz = G.joy.z; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
@@ -690,7 +709,8 @@ export function update(dt) {
   if (G.stormCd > 0) G.stormCd -= dt;
   // castle defense
   const cs = castleStats(); G.castle.cd -= dt;
-  if (G.castle.cd <= 0) { const tg = nearest(0, 0, cs.range); if (tg) { G.castle.cd = 1 / cs.rate; for (const sx of [-6, 6]) G.proj.push({ k: 'carrow', x: sx, z: -2, y: 12, tg, spd: 50, dmg: cs.dmg, life: 2 }); } }
+  if (G.castle.cd <= 0) { const tg = nearest(0, 0, cs.range); if (tg) { G.castle.cd = 1 / cs.rate; for (const sx of [-6, 6]) G.proj.push({ k: 'carrow', x: sx, z: -2, y: 12, tg, spd: 50, dmg: cs.dmg * (cs.lvl < 5 ? 0.6 : 1), life: 2 }); } }
+  castleWeapons(dt, cs);
   if (G.castle.hurtT > 8) G.castle.hp = Math.min(cs.maxhp, G.castle.hp + cs.maxhp * (G.raid ? 0.003 : 0.02) * dt);
   if (!G.dungeon) updatePads(dt);
   updateSoldiers(dt);

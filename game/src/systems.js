@@ -94,6 +94,9 @@ export function doSpin() {
   const s = SPIN[idx]; let got;
   if (s.t === 'coins') { const v = Math.round(earnRate() * 60 * s.m); S.coins += v; got = '+' + v.toLocaleString('en') + ' coins'; }
   else if (s.t === 'gems') { S.gems += s.v; got = '+' + s.v + ' gems'; }
+  else if (s.t === 'spins') { S.spin.tokens += s.v; got = '+' + s.v + ' free spins'; }
+  else if (s.t === 'buff') { if (!S.buffs) S.buffs = {}; S.buffs.dmg = { v: 0.25, t: 300, icon: '🍗' }; S.buffs.coin = { v: 0.25, t: 300, icon: '🍰' }; got = 'Royal Feast: +25% damage and gold for 5 min'; }
+  else if (s.t === 'gems' && s.v >= 150) { got = 'JACKPOT! +' + s.v + ' gems'; }
   else { const it = makeItem(s.v); addItem(it); got = it.name; }
   S.st.spins = (S.st.spins || 0) + 1;
   return { idx, got };

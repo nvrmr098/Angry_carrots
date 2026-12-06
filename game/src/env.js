@@ -11,8 +11,8 @@ import { onRoad } from './logic.js';
 
 export const QUALITY = {
   low:    { pr: 1,   shadow: 0,    grass: 0,    bloom: false, rain: 350,  tex: 'low' },
-  medium: { pr: 1.5, shadow: 1024, grass: 2600, bloom: false, rain: 800,  tex: 'medium' },
-  high:   { pr: 2,   shadow: 2048, grass: 6500, bloom: true,  rain: 1400, tex: 'high' },
+  medium: { pr: 1.5, shadow: 1024, grass: 5400, bloom: false, rain: 800,  tex: 'medium' },
+  high:   { pr: 2,   shadow: 2048, grass: 13500, bloom: true,  rain: 1400, tex: 'high' },
 };
 const GRASSY = [0, 1, 1, 0.75, 0, 0, 0.85, 0, 0];
 let Q, scene, renderer, camera, composer, sky, skyMat, waterMat, waterMesh, grassMat, grassMesh, rainIM, rainData = [], snowIM, snowData = [], sun, moonLight, hemi, groundMat, waterTex;
@@ -139,7 +139,7 @@ function buildWater() {
 }
 
 /* ---------- 3D grass ---------- */
-const GRASS_AREA = 96;
+const GRASS_AREA = 140;
 function buildGrass() {
   const n = Q.grass, base = new THREE.PlaneGeometry(1.5, 1.1, 1, 2); base.translate(0, 0.55, 0);
   const parts = []; for (let i = 0; i < 3; i++) { const g = base.clone(); g.rotateY(i * Math.PI / 3); parts.push(g); }
@@ -224,7 +224,7 @@ export function updateEnv(dt, t, cx, cz, tod, ring, fogR, raid) {
   if (waterMesh) waterMesh.position.set(cx, -0.45, cz);
   waterMat.uniforms.T.value = t; waterMat.uniforms.sunDir.value.copy(elev > 0 ? sunDir : V3.set(-sunDir.x, 0.6, 0.3)); waterMat.uniforms.skyC.value.copy(cHor).lerp(cTop, 0.3); waterMat.uniforms.night.value = night;
   waterMat.uniforms.fogC.value.copy(cHor); waterMat.uniforms.fogN.value = scene.fog.near; waterMat.uniforms.fogF.value = scene.fog.far; waterMat.uniforms.deep.value.set(0x1f5a7a).multiplyScalar(0.35 + day * 0.65);
-  if (grassMat) { const u = grassMat.uniforms; u.center.value.set(cx, cz - 10); u.T.value = t; u.light.value = 0.35 + day * 0.8; u.fogC.value.copy(cHor); u.fogN.value = scene.fog.near; u.fogF.value = scene.fog.far; u.R.value = fogR; }
+  if (grassMat) { const u = grassMat.uniforms; u.center.value.set(cx, cz - 22); u.T.value = t; u.light.value = 0.35 + day * 0.8; u.fogC.value.copy(cHor); u.fogN.value = scene.fog.near; u.fogF.value = scene.fog.far; u.R.value = fogR; }
   updateWeather(dt, cx, cz - 10, ring);
   return { night, day };
 }

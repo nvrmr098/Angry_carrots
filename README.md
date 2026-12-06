@@ -4,6 +4,22 @@ A 3D Android tower defense and action game. You ride a horse with a bow, shoot t
 
 <img src="icon.png" width="120" alt="Angry Carrots icon">
 
+## New in 5.1
+- **Visit the castle:** tap 🏰 VISIT to enter a walkable castle courtyard, where time outside pauses. There you can:
+  - Fund 8 buildings with coins: Kitchen, Treasury, Armory, Chapel, Training Yard, Library, Garden and Games Hall.
+  - Meet 12 townsfolk who greet you, and greet them back.
+  - Eat meals that give boosts, and talk to the king.
+- **Mini games:** 7 of them: Whack-a-Carrot, Royal Archery, Coin Catcher, Cup Shuffle, Royal Memory, Carrot Rain and Bard's Song.
+- **The castle:** 30 levels, each with a visible new piece, from a wooden fort to a celestial palace. From level 5 the castle defends itself with ballistas, then cannons (level 10), fire mortars (15), a lightning spire (20) and a holy sunbeam (25).
+- **Combat:** 5x more soldiers, each one weaker, so 5 new soldiers equal 3 old ones. The rider only shoots at close range.
+- **Other changes:**
+  - Upbeat new music.
+  - A tidier top bar.
+  - The red alarm edge only shows during the main night raid.
+  - Grass and decorations load in a bigger radius.
+  - Lights switch on instantly.
+  - The lucky spin is fixed, with icons, more prizes and win effects.
+
 ## New in 5.0
 - **Bigger kingdom:** every land is much wider. A full day lasts 15 minutes: about 12 minutes of daylight and a 3 minute night.
 - **Lives:** you have 3 hearts and 3 castle lives. Lose all of either and the kingdom falls. Then you can start over, or continue for 250 💎 × your land number. One life of each kind comes back every dawn you survive without losing one.

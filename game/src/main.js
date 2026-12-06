@@ -12,6 +12,8 @@ import * as DF from './defense.js';
 import { STORY, PETS, MOUNTS, SKINS, TSKINS, ACH, PASS, PASS_TIERS, PASS_XP } from './data2.js';
 import { isNightTod, NIGHT_A, NIGHT_B, WALL_LAST, FENCE_R, LIVES } from './data.js';
 import * as DE from './dayevents.js';
+import * as CI from './castlein.js';
+import * as MG from './minigames.js';
 import { stopMusic } from './music.js';
 
 const $ = id => document.getElementById(id);
@@ -46,6 +48,10 @@ function snd(n) {
     case 'loot': [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.2, 'sine', 0.06, i * 0.06)); break;
     case 'thunder': noise(1.6, 0.25, 300); break; case 'crash': tone(90, 40, 0.5, 'square', 0.06); noise(0.6, 0.22, 900); break; case 'spring': tone(200, 900, 0.18, 'square', 0.04); tone(900, 300, 0.25, 'triangle', 0.04, 0.12); break; case 'tick': tone(1200, 1100, 0.03, 'square', 0.02); break;
     case 'combo': [784, 988, 1319].forEach((f, i) => tone(f, f, 0.14, 'square', 0.035, i * 0.05)); break;
+    case 'note0': case 'note1': case 'note2': case 'note3': { const f = [523, 659, 784, 1047][+k.slice(4)]; tone(f, f, 0.3, 'triangle', 0.08); break; }
+    case 'nom': [0, 120, 240].forEach(d => setTimeout(() => noise(0.08, 0.06, 900), d)); tone(400, 300, 0.12, 'square', 0.03, 0.3); break;
+    case 'greet': [659, 784, 988].forEach((f, i) => tone(f, f, 0.15, 'triangle', 0.05, i * 0.08)); break;
+    case 'door': noise(0.5, 0.08, 400); tone(120, 80, 0.5, 'sawtooth', 0.04); break;
     case 'bell': [880, 660].forEach((f, i) => tone(f, f * 0.98, 0.9, 'sine', 0.07, i * 0.45)); tone(1760, 1700, 0.6, 'sine', 0.02); break;
     case 'streak': [392, 523, 784, 1047].forEach((f, i) => tone(f, f, 0.22, 'sawtooth', 0.05, i * 0.06)); noise(0.3, 0.06, 1500); break;
     case 'recall': [392, 523, 659].forEach((f, i) => tone(f, f * 1.01, 0.5, 'sawtooth', 0.05, i * 0.12)); break;
@@ -60,7 +66,7 @@ function vib(p) { if (!SET.vib) return; try { navigator.vibrate && navigator.vib
 function loadSave() { try { const r = localStorage.getItem(SAVE_KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
 let saveAge = 0;
 function checkpoint(manual) { try { localStorage.setItem(SAVE_KEY, L.serialize()); } catch (e) { toast('⚠ Could not save'); return false; } saveAge = 0; toast(manual ? '💾 Game saved! You continue from here if the castle falls.' : '💾 Checkpoint saved', !manual); return true; }
-function safeToSave() { return G.S && !G.raid && !G.kingActive && G.castle.hp > L.castleStats().maxhp * 0.5 && !G.over; }
+function safeToSave() { return G.S && !G.inCastle && !G.raid && !G.kingActive && G.castle.hp > L.castleStats().maxhp * 0.5 && !G.over; }
 
 /* ---------------- toasts, banners, floats ---------------- */
 function toast(text, small, col) { const t = document.createElement('div'); t.className = 'toast' + (small ? ' small' : ''); if (col) t.style.borderColor = col; t.innerHTML = text; $('toasts').appendChild(t); setTimeout(() => t.classList.add('out'), small ? 1800 : 2800); setTimeout(() => t.remove(), small ? 2300 : 3300); while ($('toasts').children.length > 4) $('toasts').firstChild.remove(); }
@@ -106,6 +112,11 @@ function uiEvents(evs) {
     case 'castleFall': snd('lose'); vib([200, 80, 300]); if (d.left > 0) banner('🏚️', 'THE CASTLE FELL!', 'The keep blasted the raiders away. ' + d.left + ' castle li' + (d.left > 1 ? 'ves' : 'fe') + ' left!'); break;
     case 'gameOver': snd('lose'); vib([300, 100, 500]); setTimeout(showGameOver, 1400); break;
     case 'continued': banner('💎', 'THE KINGDOM RISES AGAIN!', 'All lives restored. Defend it well!'); setMood('calm'); break;
+    case 'eat': snd('nom'); vib(30); toast('😋 ' + d.f.icon + ' <b>' + d.f.name + '</b>: ' + d.f.txt); break;
+    case 'greet': snd('greet'); if (d.gift) toast('👋 ' + d.n.name + ' is delighted! +' + fmt(d.gift) + ' 🪙'); break;
+    case 'npcHi': snd('greet'); break;
+    case 'cinBuild': snd('level'); vib(40); { const B = CI.CBUILD.find(b => b.id === d.id); banner(B.icon, B.name + (d.l === 1 ? ' built!' : ' level ' + d.l + '!'), B.desc, true); } break;
+    case 'buffEnd': toast('⌛ A food boost wore off'); break;
     case 'contract': snd('quest'); toast(`☀️ <b>Day contract done:</b> ${d.c.txt} &nbsp;+${fmt(d.c.coins)}🪙 +${d.c.gems}💎`); break;
     case 'dawn': { const lv = L.livesInfo(); toast('🌅 <b>Day ' + (d.day + 1) + '</b> begins. New day contracts are ready!' + (lv.hero < LIVES || lv.castle < LIVES ? '' : '')); setMood('calm'); break; }
     case 'alarm': if (T - alarmT > 5) { alarmT = T; snd('bell'); vib([80, 60, 80]); } alarmOn = 4; break;
@@ -173,22 +184,21 @@ function updateHUD(dt) {
   const cb = $('combo'); if (G.combo.n >= 3) { cb.classList.add('show'); $('comboN').textContent = 'x' + G.combo.n; $('comboBar').style.width = (G.combo.t / 2.6 * 100) + '%'; $('comboMul').textContent = '+' + Math.round((L.comboCoinMul() - 1) * 100) + '% coins'; } else cb.classList.remove('show');
   if (hudT > 0) return; hudT = 0.1; setNight(ENV.night > 0.55);
   const S = G.S;
-  const c = Math.floor(S.coins); if (c !== lastCoins) { if (c > lastCoins && lastCoins >= 0) { const el = $('coinPill'); el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); } lastCoins = c; $('coinTxt').textContent = fmt(c); }
+  const c = Math.floor(S.coins); if (c !== lastCoins) { if (c > lastCoins && lastCoins >= 0) {  } lastCoins = c; $('coinTxt').textContent = fmt(c); }
   $('gemTxt').textContent = fmt(S.gems); $('incTxt').textContent = G.income > 0 ? '+' + G.income.toFixed(G.income < 10 ? 1 : 0) + '/s' : '';
   $('hLvl').textContent = S.hlvl; $('avatar').style.setProperty('--p', (S.xp / SY.xpNeed(S.hlvl) * 360) + 'deg'); $('spDot').classList.toggle('hidden', S.sp <= 0);
   const P = L.progress(); $('progFill').style.width = (P * 58) + 'px'; $('progTxt').textContent = BIOMES[S.ring].name + ' · ' + (P * 100).toFixed(0) + '%';
   const cs = L.castleStats(), cf = Math.max(0, G.castle.hp / cs.maxhp); $('castleFill').style.width = (cf * 100) + '%'; $('castleFill').className = cf > 0.5 ? '' : cf > 0.25 ? 'mid' : 'low'; $('castleTxt').textContent = '🏰 ' + fmt(G.castle.hp) + ' / ' + fmt(cs.maxhp);
   const night = ENV.night > 0.5; $('todIc').textContent = G.raid ? '⚔️' : night ? '🌙' : '☀️';
   const nightNow = isNightTod(G.tod), dawnIn = DE && G.tod >= NIGHT_A ? ((NIGHT_B - G.tod + 1) % 1) / (NIGHT_B - NIGHT_A) * 180 : 0;
-  $('todTxt').textContent = G.raid ? (G.raid.blood ? 'BLOOD MOON · ' : G.raid.night ? 'NIGHT RAID · ' : 'RAID · ') + DF.raidLeft() + ' left' : G.peaceT > 0 ? '🛡️ Peace ' + mmss(G.peaceT) : G.pending ? '⚔ Raid incoming!' : nightNow ? 'Night · dawn in ' + mmss(dawnIn) : (DF.bloodMoonNext() ? '🩸 Blood moon in ' : 'Night in ') + mmss(G.raidT);
-  $('dayTxt').textContent = 'DAY ' + ((S.day || 0) + 1) + (nightNow ? ' · NIGHT' : ' · DAYTIME TASKS');
+  $('todTxt').textContent = G.raid ? (G.raid.blood ? '🩸 ' : G.raid.night ? '🌙 ' : '⚔ ') + DF.raidLeft() + ' left' : G.peaceT > 0 ? '🛡️ ' + mmss(G.peaceT) : G.pending ? '⚔ Incoming!' : nightNow ? 'Dawn ' + mmss(dawnIn) : (DF.bloodMoonNext() ? '🩸 ' : 'Night ') + mmss(G.raidT);
+  $('dayTxt').textContent = 'DAY ' + ((S.day || 0) + 1) + ({ rain: ' · 🌧️', storm: ' · ⛈️', snow: ' · ❄️', fog: ' · 🌫️' }[ENV.weather] || '');
   $('dialHand').style.transform = 'rotate(' + (180 + G.tod * 360) + 'deg)';
-  { const lv = L.livesInfo(), hh = '❤️'.repeat(Math.max(0, lv.hero)) + '<span class="off">' + '❤️'.repeat(Math.max(0, LIVES - lv.hero)) + '</span>', ch = '🏰'.repeat(Math.max(0, lv.castle)) + '<span class="off">' + '🏰'.repeat(Math.max(0, LIVES - lv.castle)) + '</span>';
-    const lh = '<div>' + hh + '</div><div>' + ch + '</div>'; if ($('lives').dataset.h !== lh) { $('lives').innerHTML = lh; $('lives').dataset.h = lh; } $('lives').classList.toggle('warn', lv.hero <= 1 || lv.castle <= 1); }
+  { const lv = L.livesInfo(); const lh = '<span>❤️<b>' + lv.hero + '</b></span><span>🏰<b>' + lv.castle + '</b></span>'; if ($('lives').dataset.h !== lh) { $('lives').innerHTML = lh; $('lives').dataset.h = lh; } $('lives').classList.toggle('warn', lv.hero <= 1 || lv.castle <= 1); }
   $('avaIn').textContent = (S.look && S.look.g === 'f') ? '👸' : '🤴';
   { const cd = G.hornCd || 0, el = $('hornCd'); el.classList.toggle('on', cd > 0); el.textContent = cd > 0 ? Math.ceil(cd) : ''; }
-  const castleHot = G.castle.hurtT < 1.2 && Math.hypot(G.hero.x, G.hero.z) > 60; if (castleHot || (G.raid && cf < 0.35)) { alarmOn = Math.max(alarmOn, 1); if (T - alarmT > 7) { alarmT = T; snd('bell'); vib([80, 60, 80]); } }
-  $('alarmFx').classList.toggle('on', alarmOn > 0); $('bloodFx').classList.toggle('on', !!(G.raid && G.raid.blood));
+  const mainRaid = !!(G.raid && G.raid.night), castleHot = mainRaid && G.castle.hurtT < 1.2 && Math.hypot(G.hero.x, G.hero.z) > 60; if (castleHot || (mainRaid && cf < 0.35)) { alarmOn = Math.max(alarmOn, 1); if (T - alarmT > 7) { alarmT = T; snd('bell'); vib([80, 60, 80]); } }
+  $('alarmFx').classList.toggle('on', alarmOn > 0 && mainRaid); $('bloodFx').classList.toggle('on', !!(G.raid && G.raid.blood));
   $('todTxt').className = G.raid ? 'raid' : G.peaceT > 0 ? 'peace' : '';
   const fl = DF.fenceLvl(); if (fl) { const segs = G.def.segs.filter(x => x.L.k === 0 || Math.hypot(x.x - G.hero.x, x.z - G.hero.z) < 140), down = segs.filter(x => x.dead), hp = segs.reduce((a, x) => a + x.hp, 0) / segs.reduce((a, x) => a + x.max, 0), tw = G.pads.filter(p => p.down); const nxt = Math.min(...down.map(x => x.reT), ...tw.map(p => p.reT), 1e9);
     $('defTxt').innerHTML = `🧱 Walls ${Math.round(hp * 100)}%` + (down.length || tw.length ? ` · 🔨 ${down.length + tw.length} rebuilding ${mmss(nxt)}` : ''); $('defTxt').className = down.length ? 'bad' : hp < 0.6 ? 'mid' : ''; $('defTxt').style.display = ''; } else $('defTxt').style.display = 'none';
@@ -251,7 +261,7 @@ function updateEdgeArrows() {
 }
 
 /* ---------------- screens ---------------- */
-const SCREENS = ['sTitle', 'sMenu', 'sShop', 'sDefeat', 'sVictory', 'sHelp', 'sNew', 'sHero', 'sDaily', 'sSpin', 'sSettings', 'sOffline', 'sItem', 'sColl', 'sAch', 'sPass', 'sPrestige', 'sDialog', 'sOver', 'sCreate', 'sMap'];
+const SCREENS = ['sTitle', 'sMenu', 'sShop', 'sDefeat', 'sVictory', 'sHelp', 'sNew', 'sHero', 'sDaily', 'sSpin', 'sSettings', 'sOffline', 'sItem', 'sColl', 'sAch', 'sPass', 'sPrestige', 'sDialog', 'sOver', 'sCreate', 'sMap', 'sFood', 'sGames', 'sMini'];
 let backTo = null;
 function showScreen(id, back) {
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
@@ -342,23 +352,35 @@ function renderDaily() {
 }
 /* ---- spin wheel ---- */
 let wheelAng = 0, spinning = false;
+let bulbT = 0, spinBulbs = null;
 function drawWheel() {
-  const cv = $('wheel'), g = cv.getContext('2d'), S = cv.width, r = S / 2 - 6, n = SPIN.length; g.clearRect(0, 0, S, S);
+  const cv = $('wheel'), g = cv.getContext('2d'), S = cv.width, r = S / 2 - 8, n = SPIN.length; g.clearRect(0, 0, S, S);
   g.save(); g.translate(S / 2, S / 2); g.rotate(wheelAng);
-  SPIN.forEach((s, i) => { const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, a0, a1); g.closePath(); g.fillStyle = s.col; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
-    g.save(); g.rotate((a0 + a1) / 2); g.fillStyle = '#1a1020'; g.font = '900 15px system-ui'; g.textAlign = 'right'; g.fillText(s.label, r - 12, 5); g.restore(); });
-  g.restore(); g.beginPath(); g.arc(S / 2, S / 2, 22, 0, 7); g.fillStyle = '#fff'; g.fill(); g.font = '20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🥕', S / 2, S / 2 + 1);
+  SPIN.forEach((s, i) => { const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2, gr = g.createRadialGradient(0, 0, 30, 0, 0, r); gr.addColorStop(0, '#fff'); gr.addColorStop(0.35, s.col); gr.addColorStop(1, s.col);
+    g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, a0, a1); g.closePath(); g.fillStyle = gr; g.fill(); g.strokeStyle = '#fff6d0'; g.lineWidth = 4; g.stroke();
+    g.save(); g.rotate((a0 + a1) / 2); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 20px system-ui'; g.fillStyle = '#2a1030'; g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 4; g.strokeText(s.label, r * 0.5, 0); g.fillText(s.label, r * 0.5, 0);
+    g.translate(r * 0.82, 0); g.rotate(Math.PI / 2); g.font = '46px sans-serif'; g.fillText(s.ic || '🎁', 0, 0); g.restore(); });
+  g.restore();
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, on = (i + Math.floor(bulbT * (spinning ? 14 : 3))) % 2 === 0; g.beginPath(); g.arc(S / 2 + Math.cos(a) * (r + 1), S / 2 + Math.sin(a) * (r + 1), 7, 0, 7); g.fillStyle = on ? '#fff8c0' : '#a86a10'; g.shadowColor = '#ffd23a'; g.shadowBlur = on ? 14 : 0; g.fill(); }
+  g.shadowBlur = 0; const hub = g.createRadialGradient(S / 2 - 8, S / 2 - 8, 4, S / 2, S / 2, 44); hub.addColorStop(0, '#fff8d0'); hub.addColorStop(1, '#d8a020'); g.beginPath(); g.arc(S / 2, S / 2, 42, 0, 7); g.fillStyle = hub; g.fill(); g.lineWidth = 5; g.strokeStyle = '#8a5a00'; g.stroke();
+  g.font = '40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🥕', S / 2, S / 2 + 2);
 }
-function renderSpin() { drawWheel(); const today = SY.spinAvailable(); $('spinInfo').textContent = `Tokens: ${G.S.spin.tokens} · ${G.S.spin.lastFree !== dayKeyNow() ? 'Free spin ready!' : 'Free spin used today'}`; $('spinBtn').disabled = !today || spinning; }
+function renderSpin() { if (!spinBulbs) spinBulbs = setInterval(() => { if ($('sSpin').classList.contains('hidden')) return; bulbT += 0.1; if (!spinning) drawWheel(); }, 100);
+  drawWheel(); const today = SY.spinAvailable(); $('spinInfo').innerHTML = `🎟️ Tokens: <b>${G.S.spin.tokens}</b> · ${G.S.spin.lastFree !== dayKeyNow() ? '<b style="color:#7aff5a">Free spin ready!</b>' : 'Free spin used today'}`; $('spinBtn').disabled = !today || spinning; }
 const dayKeyNow = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
 function doSpinAnim() {
-  if (spinning) return; const r = SY.doSpin(); if (!r) return; spinning = true; renderSpin();
-  const n = SPIN.length, target = -Math.PI / 2 - (r.idx + 0.5) / n * Math.PI * 2, start = wheelAng, end = target - Math.PI * 2 * 6 - ((start - target) % (Math.PI * 2));
-  const t0 = performance.now(), D = 3800; let lastSeg = -1;
-  const step = now => { const f = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - f, 4); wheelAng = start + (end - start) * e; drawWheel(); const seg = Math.floor(((-wheelAng - Math.PI / 2) % (Math.PI * 2) + Math.PI * 4) % (Math.PI * 2) / (Math.PI * 2) * n); if (seg !== lastSeg) { lastSeg = seg; snd('tick'); }
-    if (f < 1) requestAnimationFrame(step); else { spinning = false; snd('big'); $('spinInfo').textContent = '🎉 You won: ' + r.got; setTimeout(renderSpin, 1600); refreshScreens(); } };
+  if (spinning) return; const r = SY.doSpin(); if (!r) { toast('🎟️ No spins left. Come back tomorrow!', true); return; } spinning = true; $('spinWin').classList.add('hidden'); renderSpin();
+  const n = SPIN.length, TAU = Math.PI * 2, target = -Math.PI / 2 - (r.idx + 0.5) / n * TAU + (Math.random() - 0.5) * 0.6 * TAU / n, start = wheelAng;
+  const end = start - (((start - target) % TAU) + TAU) % TAU - TAU * 7;
+  const t0 = performance.now(), D = 5200; let lastSeg = -1;
+  const step = now => { const f = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - f, 4); wheelAng = start + (end - start) * e; bulbT += 0.016; drawWheel();
+    const seg = Math.floor(((((-Math.PI / 2 - wheelAng) % TAU) + TAU) % TAU) / TAU * n); if (seg !== lastSeg) { lastSeg = seg; snd('tick'); const p = $('spinPtr'); p.classList.remove('flick'); void p.offsetWidth; p.classList.add('flick'); }
+    if (f < 1) requestAnimationFrame(step);
+    else { spinning = false; const s = SPIN[r.idx], big = s.w || s.t === 'item' && s.v >= 3; snd(big ? 'big' : 'level'); vib(big ? [80, 40, 160] : 60); confettiDom(big ? 90 : 40);
+      $('spinWin').innerHTML = `<span class="wi">${s.ic}</span><b>${big ? 'WOW!' : 'YOU WON!'}</b><small>${r.got}</small>`; $('spinWin').classList.remove('hidden'); setTimeout(() => { $('spinWin').classList.add('hidden'); renderSpin(); }, 2600); refreshScreens(); } };
   requestAnimationFrame(step);
-}
+};
+function confettiDom(n) { const box = document.body; for (let i = 0; i < n; i++) { const c = document.createElement('i'); c.className = 'cfd'; c.style.left = (Math.random() * 100) + 'vw'; c.style.background = ['#ff4a5a', '#ffd23a', '#4ad0ff', '#7aff5a', '#ff7ae0'][i % 5]; c.style.animationDuration = (1.4 + Math.random() * 1.4) + 's'; c.style.animationDelay = (Math.random() * 0.4) + 's'; box.appendChild(c); setTimeout(() => c.remove(), 3400); } }
 /* ---- settings ---- */
 function renderSettings() {
   document.querySelectorAll('[data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === SET.quality));
@@ -414,7 +436,19 @@ function bind() {
   document.querySelectorAll('#crTabs button').forEach(b => b.onclick = () => { crTab = b.dataset.t; renderCreator(); });
   for (const g of ['m', 'f']) on(g === 'm' ? 'crM' : 'crF', () => { G.S.look = Object.assign({}, G.S.look, { g, beard: g === 'f' ? 0 : (G.S.look.beard || 2), hair: g === 'f' && G.S.look.hair === 0 ? 1 : G.S.look.hair }); renderCreator(); });
   on('crRand', () => { const O = R.LOOK_OPTS, r = a => Math.floor(Math.random() * a.length), g = Math.random() < 0.5 ? 'm' : 'f'; G.S.look = { g, skin: r(O.skin), hair: r(O.hair), hairC: r(O.hairC), eyes: r(O.eyes), beard: g === 'f' ? 0 : r(O.beard), paint: Math.random() < 0.6 ? 0 : r(O.paint) }; snd('level'); renderCreator(); });
-  on('crGo', () => { snd('big'); closeCreator(); }); $('kingTalk').onclick = () => $('kingTalk').classList.remove('show'); $('storyCard').onclick = () => { initAudio(); const m = CT.currentStory(); if (!m) return; if (guide && guide.story) { guide = null; return; } showDialog(m); startGuide(STORY_G[STORY.indexOf(m)] || 'castle', true); };
+  on('crGo', () => { snd('big'); closeCreator(); });
+  on('visitBtn', () => { initAudio(); if (G.raid || G.pending) { toast('⚔ You can\'t visit the castle during a raid!', true); return; } if (G.dungeon || G.kingActive) return; snd('door'); CI.enterCastle(); document.body.classList.add('incastle'); R.setZoom(Math.min(0.55, SET.zoom || 1)); toast('🏰 Welcome home, Your Majesty! Walk up to people to greet them', true); });
+  on('cinExit', leaveCastle);
+  on('mGames', () => { renderGames(); showScreen('sGames', 'sMenu'); });
+  on('mgQuit', () => { MG.stopGame(); goBack(); });
+  $('cinPanel').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; initAudio(); const a = b.dataset.a, v = b.dataset.v;
+    if (a === 'up') { if (!CI.upgrade(v)) toast('⚠ Not enough coins', true); cinKey = ''; }
+    else if (a === 'eat') { renderFood(); showScreen('sFood', 'play'); }
+    else if (a === 'games') { renderGames(); showScreen('sGames', 'play'); }
+    else if (a === 'greet') { const n = CI.npcList()[+v]; if (n) CI.greet(n); }
+    else if (a === 'king') { showDialog(CT.currentStory()); } });
+  $('foodList').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; const r = CI.eat(b.dataset.f); if (r === 'coins') toast('⚠ Not enough coins', true); else if (r === 'locked') toast('🔒 Upgrade the Royal Kitchen first', true); renderFood(); });
+  $('gamesList').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (!b) return; startMini(b.dataset.g); }); $('kingTalk').onclick = () => $('kingTalk').classList.remove('show'); $('storyCard').onclick = () => { initAudio(); const m = CT.currentStory(); if (!m) return; if (guide && guide.story) { guide = null; return; } showDialog(m); startGuide(STORY_G[STORY.indexOf(m)] || 'castle', true); };
   on('passPrem', () => { CT.passState().prem = true; snd('big'); banner('👑', 'PREMIUM PASS UNLOCKED!', 'Exclusive mounts, pet, skins and +25% pass XP'); renderPass(); });
   on('passClaimAll', () => { const r = CT.claimAllPass(); if (r.length) { snd('big'); toast('🎁 ' + r.slice(0, 6).join(', ') + (r.length > 6 ? ' and ' + (r.length - 6) + ' more' : '')); renderPass(); refreshScreens(); } });
   document.querySelectorAll('#passTabs .tab').forEach(b => b.onclick = () => { passTab = b.dataset.t; renderPass(); });
@@ -546,7 +580,7 @@ let last = performance.now(), T = 0, running = false;
 function frame(now) {
   let dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
   if (mode === 'play') {
-    const steps = dt > 0.034 ? 2 : 1; for (let i = 0; i < steps; i++) L.update(dt / steps);
+    if (G.inCastle) { CI.updateCastle(dt); G.time += 0; } else { const steps = dt > 0.034 ? 2 : 1; for (let i = 0; i < steps; i++) L.update(dt / steps); }
     saveAge += dt; if (saveAge > 180 && safeToSave()) checkpoint(false);
     if (G.paying > 0 && Math.random() < 0.5) snd('pay');
   } else if (mode === 'title') { G.tod = (G.tod + dt / 300) % 1; }
@@ -554,7 +588,7 @@ function frame(now) {
   R.handleEvents(evs); uiEvents(evs);
   R.render(dt, T, mode === 'title' ? 'title' : 'play');
   if (alarmOn > 0) alarmOn -= dt;
-  if (mode === 'play' || mode === 'paused') { updateHUD(dt); updateEdgeArrows(); updateGuide(dt); } else tickBanner(dt);
+  if (mode === 'play' || mode === 'paused') { updateHUD(dt); if (G.inCastle) updateCastleUI(dt); else { updateEdgeArrows(); updateGuide(dt); $('bubbles').innerHTML = ''; } updateBuffs(); } else tickBanner(dt);
   requestAnimationFrame(frame);
 }
 
@@ -580,7 +614,7 @@ function boot() {
     else toTitle();
   } catch (e) { $('loading').textContent = 'Error: ' + e.message; throw e; }
 }
-window.__AC = { G, L, SY, R, get mode() { return mode; }, set mode(v) { mode = v; }, startFrom, checkpoint, loadSave, showScreen, SET };
+window.__AC = { G, L, SY, R, CI, get mode() { return mode; }, set mode(v) { mode = v; }, startFrom, checkpoint, loadSave, showScreen, SET };
 boot();
 
 
@@ -680,4 +714,34 @@ function showGameOver() {
   $('ovStats').innerHTML = `<div><b>${BIOMES[S.ring].name}</b>Land ${S.ring}</div><div><b>${(S.day || 0) + 1}</b>Days</div><div><b>${fmt(S.st.kills)}</b>Carrots</div>`;
   $('ovCost').textContent = fmt(cost) + ' 💎 (you have ' + fmt(S.gems) + ')'; $('ovCont').disabled = S.gems < cost;
   for (const s2 of SCREENS) $(s2).classList.toggle('hidden', s2 !== 'sOver'); $('hud').classList.add('hidden'); setMood('calm');
+}
+
+
+/* ===================== v5.1 castle visit UI ===================== */
+function leaveCastle() { snd('door'); CI.exitCastle(); document.body.classList.remove('incastle'); $('cinPanel').classList.add('hidden'); $('bubbles').innerHTML = ''; R.setZoom(SET.zoom || 1); }
+let cinKey = '';
+function updateCastleUI(dt) {
+  const sp = CI.nearSpot(), P = $('cinPanel'); let key = '', h = '';
+  if (sp && sp.t === 'b') { const B = sp.B, l = CI.blv(B.id), c = CI.buildCost(B.id); key = 'b' + B.id + l + (G.S.coins >= c) + (l ? 1 : 0);
+    h = `<div class="ct"><span class="ic">${B.icon}</span><div><b>${B.name} ${l ? '· Lv ' + l : ''}</b><small>${B.desc}</small></div></div><div class="lvl">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="row">${l < CI.CMAX ? `<button data-a="up" data-v="${B.id}" ${G.S.coins >= c ? '' : 'disabled'}>${l ? '⬆ Upgrade' : '🔨 Build'} · ${fmt(c)} 🪙</button>` : '<button disabled>⭐ Max level</button>'}${B.id === 'kitchen' && l ? '<button class="alt" data-a="eat">🍽️ Eat</button>' : ''}${B.id === 'games' ? '<button class="alt" data-a="games">🎮 Play</button>' : ''}</div>`; }
+  else if (sp && sp.t === 'npc') { const n = sp.n; key = 'n' + n.i; h = `<div class="ct"><span class="ic">${n.kid ? '🧒' : n.g === 'f' ? '👩' : '🧔'}</span><div><b>${n.name}</b><small>${n.role} of the castle</small></div></div><div class="row"><button data-a="greet" data-v="${n.i}">👋 Greet ${n.name}</button></div>`; }
+  else if (sp && sp.t === 'throne') { key = 'k'; h = `<div class="ct"><span class="ic">🤴</span><div><b>King Reginald</b><small>"Ah, my champion! How fares the realm?"</small></div></div><div class="row"><button data-a="king">💬 Talk</button></div>`; }
+  if (key !== cinKey) { cinKey = key; P.innerHTML = h; P.classList.toggle('hidden', !key); }
+  // speech bubbles over townsfolk
+  let bh = ''; for (const n of CI.npcList()) { if (n.sayT <= 0) continue; const p = R.toScreen(n.x, 4.2, n.z); if (p.behind) continue; bh += `<div class="bub" style="left:${p.x}px;top:${p.y}px"><b>${n.name.toUpperCase()}</b>${n.say}</div>`; }
+  $('bubbles').innerHTML = bh;
+}
+function updateBuffs() { const b = G.S.buffs || {}, names = { dmg: 'damage', spd: 'speed', coin: 'gold', hp: 'health' }; let h = ''; for (const k in b) h += `<span>${b[k].icon || '✨'} +${Math.round(b[k].v * 100)}% ${names[k] || k} · ${mmss(b[k].t)}</span>`; if ($('buffBar').dataset.h !== h) { $('buffBar').innerHTML = h; $('buffBar').dataset.h = h; } }
+function renderFood() { const l = CI.blv('kitchen'); $('foodSub').textContent = 'Kitchen level ' + l + '. Better kitchens cook finer food.';
+  $('foodList').innerHTML = CI.FOODS.map(f => { const ok = l >= f.req; return `<div class="foodRow ${ok ? '' : 'lock'}"><span class="ic">${f.icon}</span><div><b>${f.name}</b><small>${ok ? f.txt : '🔒 Kitchen level ' + f.req}</small></div><button data-f="${f.id}" ${ok ? '' : 'disabled'}>${fmt(CI.foodCost(f))} 🪙</button></div>`; }).join(''); }
+function mgState() { const d = new Date().toDateString(); if (!G.S.mg || G.S.mg.day !== d) G.S.mg = { day: d, n: {} }; return G.S.mg; }
+function renderGames() { const hl = CI.blv('games'), st = mgState(); $('gamesSub').textContent = 'Games Hall level ' + hl + '. First 5 plays of each game every day give rewards.';
+  $('gamesList').innerHTML = MG.GAMES.map(g => { const ok = hl >= g.hall, left = 5 - (st.n[g.id] || 0); return `<div class="gameRow ${ok ? '' : 'lock'}"><span class="ic">${g.icon}</span><div><b>${g.name}</b><small>${ok ? g.desc + ' · ' + Math.max(0, left) + ' rewards left today' : '🔒 Games Hall level ' + g.hall}</small></div><button data-g="${g.id}" ${ok ? '' : 'disabled'}>▶ Play</button></div>`; }).join(''); }
+function startMini(id) {
+  initAudio(); const back = $('sGames').classList.contains('hidden') ? 'play' : 'sGames'; showScreen('sMini', back); $('mgEnd').classList.add('hidden'); $('mgHost').classList.remove('hidden');
+  MG.playGame(id, $('mgHost'), (score, max) => { const st = mgState(), n = st.n[id] || 0, f = Math.min(1, score / max), coins = n < 5 ? Math.round(L.earnRate() * 60 * (1 + 9 * f)) : 0, gems = n < 5 ? Math.round(f * 8) : 0;
+    st.n[id] = n + 1; G.S.coins += coins; G.S.gems += gems; G.S.st.minigames = (G.S.st.minigames || 0) + 1; snd(f > 0.5 ? 'big' : 'coin');
+    $('mgEnd').innerHTML = `<div class="big">${f >= 0.8 ? '🏆 AMAZING!' : f >= 0.5 ? '🎉 GREAT!' : f >= 0.2 ? '👍 NICE!' : '😅 KEEP TRYING!'}</div><div>Score: <b>${score}</b></div><div>${coins ? '+' + fmt(coins) + ' 🪙 ' : ''}${gems ? '+' + gems + ' 💎' : ''}${!coins ? 'No rewards left today for this game' : ''}</div><button class="btn" id="mgAgain">↻ Play again</button>`;
+    $('mgEnd').classList.remove('hidden'); $('mgAgain').onclick = () => startMini(id); }, snd);
 }

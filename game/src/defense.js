@@ -1,5 +1,6 @@
 // ===== v5: layered city walls, destructible buildings, villager huts, traps, bombs, city lights, giants and the raid director =====
 import { FENCE_R, RINGS, BOSSES, DUSK, WALL_LAST, MAX_RING, NIGHT_B, todSecsTo, isNightTod, WORLD_R } from './data.js';
+import * as CI from './castlein.js';
 import { G, emit, query, damage, spawnEnemy, threat, progress, lv, padOf, padVisible, rand, pickType, spawnChest, recalcIncome, ROAD_ANG, roadOffset, onRoad } from './logic.js';
 
 export const WALL_RE = 180, BUILD_RE = 60;   // free automatic rebuilds: walls 3 min, buildings 1 min
@@ -227,7 +228,7 @@ export function updateDirector(dt) {
   const peace = G.peaceT > 0;
   // dawn and dusk
   const nightNow = isNightTod(G.tod);
-  if (G.wasNight && !nightNow) { S.day = (S.day || 0) + 1; const Lv = S.lives; if (Lv) { if (!G.lostCastle && Lv.castle < 3) Lv.castle++; if (!G.lostHero && Lv.hero < 3) Lv.hero++; } G.lostCastle = G.lostHero = false; emit('dawn', { day: S.day });
+  if (G.wasNight && !nightNow) { S.day = (S.day || 0) + 1; const Lv = S.lives; if (Lv) { if (!G.lostCastle && Lv.castle < 3) Lv.castle++; if (!G.lostHero && Lv.hero < 3) Lv.hero++; } G.lostCastle = G.lostHero = false; emit('dawn', { day: S.day }); CI.onDawn();
     if (G.raid && G.raid.night) { const R = G.raid; let n = 0; for (const e of G.enemies) if (e.raid && !e.dead && !e.T.boss) { e.gone = true; n++; } R.q = R.q.map(() => 0); R.boss = false; if (n) emit('toast', { text: '🌅 The sun rises. ' + n + ' carrots dig back underground!' }); endRaid(R, true); } }
   G.wasNight = nightNow;
   // roaming carrots around the hero (and a few marchers heading for the castle)

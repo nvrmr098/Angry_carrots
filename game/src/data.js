@@ -86,7 +86,7 @@ export const PK = {
   barracks: { max: 30, base: 60,  g: 1.29, name: 'Barracks',     icon: '⚔️' },
   stable:   { max: 10, base: 90,  g: 1.8, name: 'Royal Stable', icon: '🐎' },
   smith:    { max: 15, base: 70,  g: 1.52, name: 'Blacksmith',   icon: '🛡️' },
-  castle:   { max: 10, base: 120, g: 1.8, name: 'Castle Walls', icon: '🏰' },
+  castle:   { max: 30, base: 120, g: 1.5, name: 'Castle', icon: '🏰' },
   shrine:   { max: 10, base: 150, g: 1.75,  name: 'Storm Shrine', icon: '⚡' },
   fence:    { max: 10, base: 100, g: 1.55, name: 'Palisade Walls', icon: '🧱' },
   traps:    { max: 10, base: 90,  g: 1.6,  name: 'Spring Traps',   icon: '🪤' },
@@ -199,13 +199,15 @@ export const ABIL = {
   storm:  { name: 'Arrow Storm',icon: '⚡', cd: 28, desc: 'Rain of arrows around you' },
 };
 export const DAILY = [
-  { coins: 10, label: 'Coins' }, { gems: 25 }, { coins: 20, label: 'Coins' }, { spins: 2 }, { coins: 40 }, { gems: 75 }, { gems: 150, item: 3, label: 'Epic gear' },
+  { coins: 10, label: 'Coins' }, { gems: 25 }, { coins: 20, label: 'Coins' }, { spins: 2 }, { coins: 40 }, { gems: 75 }, { gems: 150, item: 3, label: 'Epic' },
 ];
 export const SPIN = [
-  { t: 'coins', m: 5,  label: 'Coins',      col: '#ffc83a' }, { t: 'gems', v: 10, label: '10 💎',       col: '#4ad0ff' },
-  { t: 'coins', m: 15, label: 'Big coins',  col: '#ff9a3a' }, { t: 'item', v: 2, label: 'Rare gear',    col: '#4aa8ff' },
-  { t: 'gems',  v: 40, label: '40 💎',      col: '#5ae0c0' }, { t: 'coins', m: 40, label: 'Huge coins', col: '#ffd23a' },
-  { t: 'item',  v: 3,  label: 'Epic gear',  col: '#c070ff' }, { t: 'item', v: 4, label: 'LEGENDARY',    col: '#ffa531', w: 0.3 },
+  { t: 'coins', m: 5,  label: 'Coins',     ic: '🪙', col: '#ffc83a' }, { t: 'gems', v: 10, label: '10 💎', ic: '💎', col: '#4ad0ff' },
+  { t: 'spins', v: 2,  label: '+2 Spins',  ic: '🎡', col: '#ff7ae0' }, { t: 'item', v: 2, label: 'Rare', ic: '🛡️', col: '#4aa8ff' },
+  { t: 'coins', m: 15, label: 'Big pile', ic: '💰', col: '#ff9a3a' }, { t: 'buff', v: 'feast', label: 'Feast', ic: '🍗', col: '#7ad85a' },
+  { t: 'gems',  v: 40, label: '40 💎',   ic: '💎', col: '#5ae0c0' }, { t: 'item', v: 3, label: 'Epic', ic: '⚔️', col: '#c070ff' },
+  { t: 'coins', m: 40, label: 'Huge pile', ic: '🏆', col: '#ffd23a' }, { t: 'gems', v: 150, label: 'JACKPOT', ic: '👑', col: '#ff3a5a', w: 0.25 },
+  { t: 'item',  v: 4,  label: 'Legendary', ic: '🌟', col: '#ffa531', w: 0.3 }, { t: 'coins', m: 8, label: 'Coins', ic: '🪙', col: '#e8b83a' },
 ];
 // coin packs use "minutes of your earnings" so they stay useful all game
 export const SHOP = [

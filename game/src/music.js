@@ -5,18 +5,19 @@ const N = { C: 0, 'C#': 1, D: 2, Eb: 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, Ab: 
 const n = s => { const m = s.match(/^([A-G][#b]?)(-?\d)$/); return N[m[1]] + (+m[2] + 1) * 12; };
 // melodies: [start eighth, note, length in eighths] per bar
 const P = (str) => str.split('|').map(bar => bar.trim() ? bar.trim().split(/\s+/).map(t => { const [nt, a, l] = t.split(':'); return [+a, n(nt), +l]; }) : []);
+// v5.1: upbeat adventure themes. Day = bright heroic march, night = driving tension, battle = full war drums
 const THEMES = {
-  calm: { bpm: 104, swing: 0.1,
-    chords: [['C3', 'E3', 'G3'], ['G2', 'B2', 'D3'], ['A2', 'C3', 'E3'], ['F2', 'A2', 'C3'], ['C3', 'E3', 'G3'], ['G2', 'B2', 'D3'], ['F2', 'A2', 'C3'], ['G2', 'B2', 'D3'],
-      ['A2', 'C3', 'E3'], ['F2', 'A2', 'C3'], ['C3', 'E3', 'G3'], ['G2', 'B2', 'D3'], ['A2', 'C3', 'E3'], ['F2', 'A2', 'C3'], ['G2', 'B2', 'D3'], ['G2', 'B2', 'F3']],
-    mel: P('E5:0:2 G5:2:2 C6:4:3 B5:7:1|A5:0:2 G5:2:2 D5:4:4|C5:0:1 E5:1:1 A5:2:3 G5:5:1 E5:6:2|F5:0:2 A5:2:2 C6:4:4|G5:0:2 E5:2:2 C5:4:2 E5:6:2|D5:0:2 G5:2:2 B5:4:3 A5:7:1|A5:0:2 F5:2:2 C5:4:2 D5:6:2|G5:0:6|' +
-      'A5:0:3 B5:3:1 C6:4:2 E6:6:2|D6:0:2 C6:2:2 A5:4:4|G5:0:2 A5:2:1 G5:3:1 E5:4:4|D5:0:2 E5:2:2 G5:4:4|E6:0:3 D6:3:1 C6:4:2 B5:6:2|A5:0:2 C6:2:2 F6:4:4|E6:0:2 D6:2:2 B5:4:2 G5:6:2|D6:0:4 B5:4:2 G5:6:2') },
-  night: { bpm: 80, swing: 0,
+  calm: { bpm: 128, swing: 0.04,
+    chords: [['D3', 'F#3', 'A3'], ['A2', 'C#3', 'E3'], ['B2', 'D3', 'F#3'], ['G2', 'B2', 'D3'], ['D3', 'F#3', 'A3'], ['A2', 'C#3', 'E3'], ['G2', 'B2', 'D3'], ['A2', 'C#3', 'E3'],
+      ['B2', 'D3', 'F#3'], ['G2', 'B2', 'D3'], ['D3', 'F#3', 'A3'], ['A2', 'C#3', 'E3'], ['B2', 'D3', 'F#3'], ['G2', 'B2', 'D3'], ['E3', 'G#3', 'B3'], ['A2', 'C#3', 'E3']],
+    mel: P('F#5:0:2 A5:2:2 D6:4:2 C#6:6:1 B5:7:1|A5:0:3 E5:3:1 A5:4:2 C#6:6:2|B5:0:2 D6:2:1 C#6:3:1 B5:4:2 F#5:6:2|G5:0:2 B5:2:2 D6:4:3 E6:7:1|F#6:0:2 E6:2:1 D6:3:1 A5:4:2 F#5:6:2|E5:0:2 A5:2:2 C#6:4:2 E6:6:2|D6:0:2 B5:2:2 G5:4:2 B5:6:2|A5:0:4 C#6:4:2 E6:6:2|' +
+      'F#6:0:3 E6:3:1 D6:4:2 B5:6:2|D6:0:2 E6:2:2 G6:4:4|F#6:0:2 D6:2:1 E6:3:1 F#6:4:2 A6:6:2|E6:0:4 C#6:4:4|D6:0:2 F#6:2:2 B6:4:2 A6:6:2|G6:0:2 F#6:2:2 E6:4:2 D6:6:2|E6:0:2 G#6:2:2 B6:4:4|A6:0:3 G6:3:1 E6:4:2 C#6:6:2') },
+  night: { bpm: 116, swing: 0,
     chords: [['A2', 'C3', 'E3'], ['F2', 'A2', 'C3'], ['C3', 'E3', 'G3'], ['G2', 'B2', 'D3'], ['A2', 'C3', 'E3'], ['F2', 'A2', 'C3'], ['D3', 'F3', 'A3'], ['E2', 'G#2', 'B2']],
-    mel: P('E5:0:4 A5:4:4|C6:0:6 B5:6:2|G5:0:4 E5:4:4|D5:0:8|E5:0:3 A5:3:1 B5:4:4|C6:0:4 A5:4:4|F5:0:4 D5:4:4|E5:0:8') },
-  battle: { bpm: 136, swing: 0,
+    mel: P('A5:0:2 C6:2:1 B5:3:1 A5:4:2 E5:6:2|F5:0:3 A5:3:1 C6:4:4|G5:0:2 E5:2:2 G5:4:1 A5:5:1 C6:6:2|B5:0:4 D6:4:2 B5:6:2|A5:0:2 E6:2:2 D6:4:1 C6:5:1 B5:6:2|C6:0:2 A5:2:2 F5:4:4|D6:0:2 F6:2:2 E6:4:1 D6:5:1 C6:6:2|B5:0:2 G#5:2:2 E5:4:4') },
+  battle: { bpm: 148, swing: 0,
     chords: [['D3', 'F3', 'A3'], ['Bb2', 'D3', 'F3'], ['F2', 'A2', 'C3'], ['C3', 'E3', 'G3'], ['D3', 'F3', 'A3'], ['Bb2', 'D3', 'F3'], ['C3', 'E3', 'G3'], ['A2', 'C#3', 'E3']],
-    mel: P('D5:0:3 A4:3:1 D5:4:2 F5:6:2|E5:0:2 D5:2:2 Bb4:4:4|C5:0:3 F5:3:1 A5:4:2 G5:6:2|E5:0:4 C5:4:4|D5:0:2 F5:2:2 A5:4:3 G5:7:1|F5:0:2 D5:2:2 Bb5:4:4|A5:0:2 G5:2:2 E5:4:2 G5:6:2|A5:0:4 C#5:4:4') },
+    mel: P('D5:0:3 A4:3:1 D5:4:2 F5:6:2|E5:0:2 D5:2:2 Bb4:4:4|C5:0:3 F5:3:1 A5:4:2 G5:6:2|E5:0:4 C5:4:4|D5:0:2 F5:2:2 A5:4:3 G5:7:1|F5:0:2 D5:2:2 Bb5:4:4|A5:0:2 G5:2:2 E5:4:2 G5:6:2|A5:0:4 C#5:4:4') }
 };
 export function initMusic(ctx, vol, sfx) {
   AC = ctx; master = AC.createGain(); master.gain.value = 1; master.connect(AC.destination);
@@ -64,18 +65,25 @@ function schedule() {
     if (e === 0 && bar % 4 === 0 && want !== cur) { cur = want; step = 0; continue; }   // switch themes on a phrase boundary
     const t = nextT + (e % 2 ? T.swing * e8 : 0), ch = T.chords[bar].map(n), root = ch[0];
     if (cur === 'calm') {
-      if (e === 0) pad(ch.map(x => x + 12), t, e8 * 8, 0.011, 1300);
-      harp([root + 12, ch[1] + 12, ch[2] + 12, ch[1] + 24, root + 24, ch[2] + 12, ch[1] + 24, ch[2] + 24][e], t, 0.05);
-      if (e === 0 || e === 4) bass(root - 12 + (e === 4 && bar % 2 ? 7 : 0), t, e8 * 3.6, 0.09);
-      if (e === 0 || e === 4) kick(t, 0.07); if (e === 2 || e === 6) noiseHit(t, 0.08, 0.03, 'bandpass', 2400, 1.2);
-      noiseHit(t, 0.03, e % 2 ? 0.009 : 0.014, 'highpass', 7000);
-      for (const [a, m, l] of T.mel[bar]) if (a === e) flute(m, t, l * e8 * 0.95, 0.05);
+      // bright heroic march: four on the floor, clap on 2 and 4, octave bass, plucked arps, offbeat stabs, brass lead with flute on top
+      if (e === 0) pad(ch.map(x => x + 12), t, e8 * 8, 0.008, 1800);
+      harp([root + 24, ch[1] + 24, ch[2] + 24, root + 36, ch[2] + 24, ch[1] + 24, root + 36, ch[2] + 24][e], t, 0.045, 0.3);
+      bass(root - 12 + (e % 2 ? 12 : 0), t, e8 * 0.85, e % 2 ? 0.07 : 0.1);
+      if (e % 2 === 0) kick(t, e === 0 ? 0.12 : 0.09, 130, 45, 0.2);
+      if (e === 2 || e === 6) { noiseHit(t, 0.14, 0.07, 'bandpass', 1900, 0.9, 0.25); noiseHit(t + 0.012, 0.1, 0.04, 'highpass', 4200, 0.8, 0.2); }
+      noiseHit(t, 0.03, e % 2 ? 0.02 : 0.01, 'highpass', 8000);
+      if (e % 2 === 1 && (e !== 7 || bar % 2)) brass(ch.map(x => x + 12), t, e8 * 0.35, 0.012, 2600);
+      for (const [a, m, l] of T.mel[bar]) if (a === e) { brass([m - 12], t, l * e8 * 0.9, 0.022, 3600); flute(m, t, l * e8 * 0.9, 0.03); }
+      if (bar % 8 === 7 && e >= 4) kick(t, 0.07, 160, 90, 0.12);
     } else if (cur === 'night') {
-      if (e === 0) pad(ch.map(x => x + 12), t, e8 * 8, 0.013, 900);
-      if (e % 2 === 0 && (e !== 6 || bar % 2)) harp([root + 24, ch[2] + 12, ch[1] + 24, ch[2] + 24][e / 2], t, 0.035, 0.8);
-      if (e === 0) bass(root - 12, t, e8 * 7, 0.07);
-      if (e === 0 && bar % 2 === 0) kick(t, 0.04, 80, 40, 0.4);
-      for (const [a, m, l] of T.mel[bar]) if (a === e) flute(m - 12, t, l * e8 * 0.95, 0.04);
+      // driving night: pulsing bass, galloping toms, tense strings ostinato, flute and brass motif
+      if (e === 0) pad(ch.map(x => x + 12), t, e8 * 8, 0.012, 1200);
+      bass(root - 12, t, e8 * 0.6, 0.09); bass(root - 12, t + e8 * 0.5, e8 * 0.4, 0.06);
+      strings([root + 24, ch[2] + 12, ch[1] + 24, ch[2] + 12][e % 4], t, e8 * 0.45, 0.022);
+      if (e === 0 || e === 4) kick(t, 0.11, 110, 42, 0.3); if (e === 3 || e === 7) taiko(t, 0.08);
+      if (e === 2 || e === 6) noiseHit(t, 0.12, 0.05, 'bandpass', 1600, 0.8, 0.3);
+      noiseHit(t, 0.025, 0.012, 'highpass', 7500);
+      for (const [a, m, l] of T.mel[bar]) if (a === e) { flute(m, t, l * e8 * 0.9, 0.04); brass([m - 12], t, l * e8 * 0.85, 0.014, 2200); }
     } else {
       for (const h of [0, 0.5]) strings((h ? ch[1] : root) + 12 * (e % 2 ? 1 : 0), t + h * e8, e8 * 0.42, 0.028);
       if (e === 0) { brass(ch.map(x => x + 12), t, e8 * 1.6, 0.03); pad(ch, t, e8 * 8, 0.012, 900); }

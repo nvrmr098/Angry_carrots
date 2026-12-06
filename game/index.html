@@ -391,6 +391,98 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
 #photoUI{position:fixed;left:0;right:0;bottom:calc(var(--bot) + 16px);z-index:30;display:flex;flex-direction:column;align-items:center;gap:6px}
 #photoUI button{padding:10px 18px;border-radius:999px;font-weight:1000;background:rgba(0,0,0,.55);border:1.5px solid rgba(255,255,255,.4)}
 #photoUI .phHint{font-size:11px;font-weight:800;text-shadow:0 1px 3px #000}
+
+/* ===== v5.1 top bar: three tidy columns ===== */
+.hTop{gap:8px;align-items:flex-start}
+.hLeft{gap:6px}
+#avatar{width:46px;height:46px}
+.hCol{gap:3px;min-width:0}
+.hCoins{font-size:14px;padding:2px 9px 2px 3px;min-width:74px}
+.hCoins .ic{width:18px;height:18px}
+.hGems{font-size:12px;padding:1px 8px 1px 5px;align-self:flex-start}
+#lives{flex-direction:row;gap:6px;font-size:10.5px;font-weight:1000;letter-spacing:0;padding:1px 7px;border-radius:999px;background:rgba(0,0,0,.45);align-self:flex-start;white-space:nowrap}
+#lives b{color:#fff}
+.hMid{gap:3px;padding-top:2px;max-width:200px;margin:0 auto}
+.hClock{gap:6px;padding:2px 10px 2px 2px;width:100%}
+.hClock .dial{width:24px;height:24px}.hClock .dial b{font-size:12px}.hClock .dial i{height:11px}
+#todTxt{font-size:12px;flex:1;text-align:center}
+.hMid .bar{width:100%;height:13px}.hMid .bar>span{font-size:9px}
+#dayTxt{font-size:8.5px;font-weight:1000;letter-spacing:1px;color:#d8e0f0;text-shadow:0 1px 2px #000}
+.hRight{align-items:center;gap:1px}
+.miniBtn{width:70px}#mini{width:70px;height:70px}
+.miniBtn .mapHint{top:auto;bottom:4px}
+.miniBtn #progFill{left:10px;bottom:1px;max-width:50px}
+.hRight #progTxt{font-size:8px;font-weight:900;text-shadow:0 1px 2px #000;max-width:84px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hMenu{position:absolute;right:6px;top:calc(var(--top) + 102px);width:40px;height:40px}
+.hDock{top:calc(var(--top) + 150px)}
+#storyCard{top:calc(var(--top) + 84px)}
+#tasks{top:calc(var(--top) + 120px)}
+
+/* ===== v5.1 castle visit ===== */
+.dk.visit{width:46px;height:50px;background:linear-gradient(180deg,rgba(60,90,200,.9),rgba(20,30,90,.9));border-color:rgba(140,190,255,.7)}
+#cinTop{display:none;position:absolute;top:calc(var(--top) + 8px);right:8px;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:999px;background:linear-gradient(90deg,rgba(60,30,120,.85),rgba(20,30,80,.85));border:1.5px solid rgba(255,210,58,.6);white-space:nowrap}
+#cinTop b{display:block;font-size:13px}#cinTop small{font-size:9px;color:#d8c8ff}
+#cinTop button{padding:8px 12px;border-radius:999px;font-weight:1000;font-size:12px;background:linear-gradient(180deg,#ff8a5a,#c03a1a)}
+body.incastle #cinTop{display:flex}
+body.incastle .hMid,body.incastle .hRight,body.incastle #menuBtn,body.incastle #tasks,body.incastle #storyCard,body.incastle #abil,body.incastle #raidWarn,body.incastle .hDock,body.incastle #storyEdge,body.incastle #guideEdge,body.incastle #raidArrow,body.incastle #raidArrow1,body.incastle #raidArrow2,body.incastle .repair,body.incastle #tip{display:none!important}
+#cinPanel{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 16px);width:min(92vw,380px);padding:12px;border-radius:22px;background:linear-gradient(160deg,rgba(40,24,80,.92),rgba(14,20,50,.92));border:1.5px solid rgba(255,210,58,.5);box-shadow:0 8px 30px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:8px;animation:pmIn .25s}
+#cinPanel .ct{display:flex;align-items:center;gap:10px}#cinPanel .ct .ic{font-size:34px}#cinPanel .ct b{font-size:16px;display:block}#cinPanel .ct small{font-size:11px;color:#cfc8e8}
+#cinPanel .lvl{display:flex;gap:3px}#cinPanel .lvl i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.15)}#cinPanel .lvl i.on{background:linear-gradient(90deg,#ffd23a,#ff9a1a)}
+#cinPanel .row{display:flex;gap:8px}#cinPanel .row button{flex:1;padding:11px 6px;border-radius:14px;font-weight:1000;font-size:13px;background:linear-gradient(180deg,#7ae85a,#2e9a1c);box-shadow:0 3px 0 #145008}
+#cinPanel .row button.alt{background:linear-gradient(180deg,#5bd0ff,#1a8ad8);box-shadow:0 3px 0 #0a3a70}#cinPanel .row button:disabled{filter:grayscale(.9);opacity:.6}
+#bubbles{position:absolute;inset:0;pointer-events:none}
+.bub{position:absolute;transform:translate(-50%,-100%);max-width:190px;padding:7px 10px;border-radius:14px;background:#fff;color:#2a1a3a;font-size:11.5px;font-weight:800;box-shadow:0 4px 12px rgba(0,0,0,.35);animation:bubIn .25s}
+.bub b{display:block;font-size:9px;color:#8a5ac0;letter-spacing:.5px}
+.bub:after{content:'';position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border:7px solid transparent;border-top-color:#fff;border-bottom:0}
+@keyframes bubIn{from{transform:translate(-50%,-80%) scale(.6);opacity:0}}
+#buffBar{position:absolute;left:6px;top:calc(var(--top) + 156px);display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#buffBar span{font-size:10.5px;font-weight:1000;padding:3px 8px;border-radius:999px;background:rgba(40,120,40,.75);border:1px solid rgba(160,255,160,.5);white-space:nowrap}
+body.incastle #buffBar{top:calc(var(--top) + 64px)}
+.foodRow,.gameRow{display:flex;align-items:center;gap:10px;padding:9px 10px;margin:6px 0;border-radius:16px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12)}
+.foodRow .ic,.gameRow .ic{font-size:30px}.foodRow div,.gameRow div{flex:1}.foodRow b,.gameRow b{display:block;font-size:13.5px}.foodRow small,.gameRow small{font-size:11px;color:#cfc8e8}
+.foodRow button,.gameRow button{padding:9px 12px;border-radius:12px;font-weight:1000;font-size:12px;background:linear-gradient(180deg,#ffb23a,#e0701a);white-space:nowrap}
+.foodRow.lock,.gameRow.lock{opacity:.5}
+/* mini games */
+#sMini{background:radial-gradient(ellipse at 50% 20%,#3a2a7a,#0a0a24)}
+.mgWrap{width:100%;max-width:400px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.mgHost{width:100%;display:flex;flex-direction:column;align-items:center;gap:10px;position:relative}
+.mgHost.shake{animation:shake .3s}
+.mgHud{width:100%;display:flex;gap:8px;align-items:center;justify-content:space-between;font-weight:1000;font-size:15px;padding:8px 12px;border-radius:14px;background:rgba(0,0,0,.35)}
+.mgHud b{font-family:'Luckiest Guy',system-ui;font-weight:400;font-size:18px;letter-spacing:1px}
+.mgGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%}
+.hole{aspect-ratio:1;border-radius:50%;background:radial-gradient(ellipse at 50% 70%,#1a0e06 45%,#6a4a2a 46%,#8a6a3a);position:relative;overflow:hidden;font-size:44px}
+.hole i{position:absolute;left:0;right:0;bottom:-70%;font-style:normal;transition:bottom .12s}.hole.up i{bottom:12%}.hole.hit{filter:brightness(2)}
+.mgCanvas{width:100%;max-width:360px;border-radius:18px;background:linear-gradient(180deg,#5ab0ff,#bfe8ff);touch-action:none}
+.mg_archery .mgCanvas{background:linear-gradient(180deg,#7ac85a,#3a8a2a)}
+.mgBig{padding:14px 30px;border-radius:999px;font-family:'Luckiest Guy',system-ui;font-size:22px;letter-spacing:1px;background:linear-gradient(180deg,#ffd23a,#ff8a1a);color:#3a1a00;box-shadow:0 5px 0 #8a3a00}
+.mgPop{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);font-family:'Luckiest Guy',system-ui;font-size:46px;color:#ffd23a;text-shadow:0 3px 0 #3a1a00;animation:streak .7s ease-out;pointer-events:none}
+.mgCups{position:relative;height:170px;width:100%;display:flex;justify-content:center;align-items:flex-end}
+.cup{position:absolute;bottom:0;left:calc(50% - 45px);width:90px;height:150px;transition:transform .25s ease-in-out;background:none}
+.cup .cp{position:absolute;bottom:0;left:0;right:0;font-size:84px;transition:transform .3s}.cup .cc{position:absolute;bottom:4px;left:0;right:0;font-size:34px;opacity:0}
+.cup.has .cc{opacity:1}.cup.lift .cp{transform:translateY(-70px)}
+.mgMsg{font-weight:1000;font-size:16px}
+.mgMem{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%}
+.card{aspect-ratio:.8;border-radius:12px;background:linear-gradient(135deg,#8a3ad8,#3a1a8a);font-size:30px;border:2px solid #ffd23a}
+.card span{opacity:0;transition:opacity .15s}.card.open{background:#fff8e0}.card.open span{opacity:1}
+.mgSimon{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:80%}
+.sm{aspect-ratio:1;border-radius:24px;font-size:44px;filter:brightness(.6);box-shadow:0 5px 0 rgba(0,0,0,.4)}.sm.lit{filter:brightness(1.4);transform:scale(1.05)}
+#mgEnd{text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}
+#mgEnd .big{font-family:'Luckiest Guy',system-ui;font-size:36px;color:#ffd23a}
+/* spin */
+.spinPanel h2{font-family:'Luckiest Guy',system-ui;font-weight:400;letter-spacing:2px;font-size:30px}
+.wheelWrap{width:300px;height:300px}
+#wheel{width:300px;height:300px;box-shadow:0 0 0 7px #ffd23a,0 0 0 11px #a8282a,0 0 40px rgba(255,200,50,.6)}
+.wheelGlow{position:absolute;inset:-30px;border-radius:50%;background:conic-gradient(from 0deg,#ff4a5a,#ffd23a,#4ad0ff,#7aff5a,#ff7ae0,#ff4a5a);filter:blur(24px);opacity:.45;animation:spinGlow 4s linear infinite}
+@keyframes spinGlow{to{transform:rotate(360deg)}}
+.wheelWrap .pointer{position:absolute;left:50%;top:-18px;width:0;height:0;margin-left:-16px;border-left:16px solid transparent;border-right:16px solid transparent;border-top:36px solid #ff3a3a;filter:drop-shadow(0 3px 2px rgba(0,0,0,.6));transform-origin:50% 0;z-index:3}
+.wheelWrap .pointer.flick{animation:flick .12s}
+@keyframes flick{50%{transform:rotate(-18deg)}}
+#spinWin{position:absolute;inset:30px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(255,250,220,.97),rgba(255,210,58,.95));color:#3a1a00;z-index:4;animation:winPop .5s cubic-bezier(.2,1.6,.4,1)}
+#spinWin .wi{font-size:70px;animation:bob 1s infinite}#spinWin b{font-family:'Luckiest Guy',system-ui;font-size:24px;font-weight:400}#spinWin small{font-weight:900}
+@keyframes winPop{from{transform:scale(.2) rotate(-30deg);opacity:0}}
+#spinBtn{font-family:'Luckiest Guy',system-ui;font-size:24px;letter-spacing:2px;background:linear-gradient(180deg,#ff6a8a,#d8204a);box-shadow:0 5px 0 #7a0a2a}
+.cfd{position:fixed;top:-12px;width:9px;height:14px;border-radius:2px;z-index:99;pointer-events:none;animation:cfFall 2s linear forwards}
+@keyframes cfFall{to{transform:translateY(105vh) rotate(720deg)}}
 </style>
 </head>
 <body>
@@ -401,28 +493,33 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
 
 <div id="hud" class="hidden">
   <div id="hurtFx"></div>
-  <div id="alarmFx"></div><div id="bloodFx"></div>
+  <div id="alarmFx"></div><div id="bubbles"></div><div id="buffBar"></div>
+  <div id="cinTop"><div><b>🏰 Inside the Castle</b><small>Time outside is paused</small></div><button id="cinExit">🚪 Leave</button></div>
+  <div id="cinPanel" class="hidden"></div><div id="bloodFx"></div>
   <div class="hTop">
     <div class="hLeft">
       <button id="hHero" class="hAva"><div id="avatar"><div class="in" id="avaIn">🤴</div><div class="lv" id="hLvl">1</div><div class="dot hidden" id="spDot"></div></div></button>
       <div class="hCol">
-        <div class="hCoins" id="coinPill"><span class="ic coinIc"></span><span id="coinTxt">0</span><em id="incTxt"></em></div>
-        <div class="hRow2"><div class="hGems"><span>💎</span><span id="gemTxt">0</span></div><div id="lives"></div></div>
+        <div class="hCoins" id="coinPill"><span class="ic coinIc"></span><span id="coinTxt">0</span></div>
+        <div class="hGems"><span>💎</span><span id="gemTxt">0</span></div>
+        <div id="lives"></div>
       </div>
     </div>
     <div class="hMid">
-      <div class="hClock" id="hClock"><div class="dial"><i id="dialHand"></i><b id="todIc">☀️</b></div><div class="ctxt"><span id="todTxt"></span><small id="dayTxt"></small></div><span id="weatherIc"></span></div>
+      <div class="hClock" id="hClock"><div class="dial"><i id="dialHand"></i><b id="todIc">☀️</b></div><span id="todTxt"></span></div>
       <div class="bar glass" id="castleBarWrap"><i id="castleFill"></i><span id="castleTxt">🏰</span></div>
+      <small id="dayTxt"></small><span id="weatherIc" style="display:none"></span><em id="incTxt" style="display:none"></em>
       <div id="defTxt" style="display:none"></div>
     </div>
     <div class="hRight">
-      <button class="miniBtn" id="miniBtn"><canvas id="mini" width="172" height="172"></canvas><small id="progTxt">Kingdom 0%</small><i id="progFill"></i><span class="mapHint">MAP</span></button>
-      <button class="hMenu" id="menuBtn">☰</button>
+      <button class="miniBtn" id="miniBtn"><canvas id="mini" width="172" height="172"></canvas><span class="mapHint">MAP</span><i id="progFill"></i></button>
+      <small id="progTxt">Kingdom 0%</small>
     </div>
   </div>
+  <button class="hMenu" id="menuBtn">☰</button>
   <div class="hDock" id="hDock">
     <button class="dk" id="hShop">🛒</button><button class="dk" id="hDaily">🎁<div class="dot hidden" id="dailyDot"></div></button><button class="dk" id="hSpin">🎡<div class="dot hidden" id="spinDot"></div></button>
-    <button class="dk" id="saveBtn">💾</button><button class="dk horn" id="hornBtn">🏰<small>RECALL</small><i id="hornCd"></i></button>
+    <button class="dk visit" id="visitBtn">🏰<small>VISIT</small></button><button class="dk" id="saveBtn">💾</button><button class="dk horn" id="hornBtn">🏰<small>RECALL</small><i id="hornCd"></i></button>
   </div>
   <div id="dungeonBar" class="hidden"></div><div id="storyCard" class="hidden"></div><div id="tasks"><button id="tasksHead"><span>📋 TASKS</span><b id="tasksN"></b><em id="tasksArrow">▾</em></button><div id="quests"></div></div><div id="storyEdge">➜</div><div id="streak"></div>
   <div id="combo"><div id="comboN">x0</div><small>COMBO</small><div class="cbar"><div id="comboBar"></div></div><div id="comboMul"></div></div>
@@ -472,7 +569,7 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
     <button id="mHero"><span>🛡️</span>Hero</button><button id="mLook"><span>🎭</span>Look</button><button id="mShop"><span>🛒</span>Shop</button>
     <button id="mPass"><span>🎖️</span>Pass</button><button id="mColl"><span>🐉</span>Mounts</button><button id="mAch"><span>🏆</span>Trophies</button>
     <button id="mDaily"><span>🎁</span>Daily</button><button id="mSpin"><span>🎡</span>Spin</button><button id="mMap"><span>🗺️</span>Map</button>
-    <button id="mPhoto"><span>📸</span>Photo</button><button id="mPrestige"><span>👑</span>Ascend</button><button id="mSettings"><span>⚙️</span>Settings</button>
+    <button id="mGames"><span>🎪</span>Games</button><button id="mPhoto"><span>📸</span>Photo</button><button id="mPrestige"><span>👑</span>Ascend</button><button id="mSettings"><span>⚙️</span>Settings</button>
   </div>
   <div class="pmRow"><button class="pmSave" id="mSave">💾 Save game</button><button class="pmSmall" id="mHelp">❓</button><button class="pmSmall" id="mQuit">⌂ Title</button></div>
 </div></div>
@@ -522,11 +619,14 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
   <div id="dailyGrid"></div><button class="btn green" id="claimDaily">Claim</button><button class="btn grey backBtn">‹ Back</button>
 </div></div>
 
-<div id="sSpin" class="screen hidden"><div class="panel">
-  <h2>🎡 Lucky Spin</h2><div class="wheelWrap"><canvas id="wheel" width="560" height="560"></canvas><div class="pointer">🔻</div></div>
+<div id="sSpin" class="screen hidden"><div class="panel spinPanel">
+  <h2>🎡 Lucky Spin</h2><div class="wheelWrap"><div class="wheelGlow"></div><canvas id="wheel" width="600" height="600"></canvas><div class="pointer" id="spinPtr"></div><div id="spinWin" class="hidden"></div></div>
   <div id="spinInfo"></div><button class="btn" id="spinBtn">SPIN!</button><button class="btn grey backBtn">‹ Back</button>
 </div></div>
 
+<div id="sFood" class="screen hidden"><div class="panel"><h2>🍗 Royal Kitchen</h2><div class="sub" id="foodSub"></div><div id="foodList"></div><button class="btn grey backBtn">‹ Back</button></div></div>
+<div id="sGames" class="screen hidden"><div class="panel"><h2>🎪 Mini Games</h2><div class="sub" id="gamesSub"></div><div id="gamesList"></div><button class="btn grey backBtn">‹ Back</button></div></div>
+<div id="sMini" class="screen hidden"><div class="mgWrap"><div id="mgHost"></div><div id="mgEnd" class="hidden"></div><button class="btn grey" id="mgQuit">✕ Quit</button></div></div>
 <div id="sSettings" class="screen hidden"><div class="panel">
   <h2>⚙️ Settings</h2>
   <div class="set">Graphics<div class="qbtns"><button data-q="low">Low</button><button data-q="medium">Med</button><button data-q="high">High</button></div></div>
