@@ -17,24 +17,21 @@ Works on Android 7.0 and newer with WebGL. Built for portrait phones like the Sa
 
 | | |
 |---|---|
-| 🐎 Ride | Drag anywhere on the screen (floating joystick) |
-| 🏹 Fight | Your knight shoots the nearest carrot automatically |
-| 🪙 Coins | Carrots drop coins. Ride near them to collect |
-| 🟨 Build | Ride onto a glowing pad and stay. Coins flow in and it upgrades. The gold arrow shows what you can afford |
-| ⚡ Storm | Big button: lightning arrow storm around you |
-| 💾 Save | Save any time outside raids. Auto checkpoints at every new land and after every raid. If the castle falls you return to the last checkpoint |
-| ◀ Back | Pause menu (gem shop, secret codes, stats) |
+| 🐎 Ride | Drag anywhere (optional manual aim with the right thumb in Settings) |
+| 🏹 Fight | Your knight shoots automatically |
+| 🐎💥📯⚡ Abilities | Charge, Leap Slam, War Cry, Arrow Storm |
+| 🟨 Build | Stand on a glowing pad. Coins flow in and it upgrades |
+| 💾 Save | Any time outside raids, plus auto checkpoints. Lose the castle and you return to the last checkpoint |
 
-## Content (about 10 hours)
+## What's inside
 
-* **One big open 3D kingdom** you expand through 8 lands: Royal Meadow, Whispering Woods, Golden Fields, Sunscorch Dunes, Frostpeak Tundra, Murkroot Swamp, Crystal Caverns, Carrot Volcano.
-* **About 560 upgrades**, each done in a second by standing on a pad.
-* **8 weapons:** Longbow, Crossbow, Musket, Twin Pistols, Shotgun, Minigun, Rocket Launcher, Plasma Laser (40 armory levels).
-* **An army of up to 24 soldiers** that rides with you: Spearmen, Archers, Knights, Musketeers, Riflemen.
-* **36 towers in 8 types:** Archer, Cannon, Frost, Flame, Tesla, Mortar, Laser, Missile Battery (10 levels each).
-* Gold mines, Royal Stable (horse to golden unicorn), Blacksmith, Castle Walls, Storm Shrine.
-* **12 carrot types** including flyers, armored potato guards, healers, bombers, splitters, golems, raid bosses and the **Carrot King**.
-* Night raids, treasure chests, endless quests, gem shop with 8 permanent perks.
+* **One huge 3D kingdom** with 8 lands, real-time day/night, weather (rain, storms, snow, fog), lakes, a river and bridges, swaying 3D grass and textured buildings.
+* **Surreal cinematic intro** and a redesigned title screen and HUD.
+* **About 560 upgrades:** 36 towers in 8 types, gold mines, 8 weapons (bow to plasma laser), an army of up to 24 soldiers, stable, blacksmith, castle walls, storm shrine.
+* **Hero levels and skill tree** (Ranger, Warrior, Lord), **loot** in 5 rarities across 6 gear slots, **combo system**.
+* **A unique boss for every land** with dodgeable attacks, night raids, the **Carrot King**.
+* **Shop** (gem packs, coin packs, deals, gear boxes; all free in this version), **daily login rewards**, **lucky spin wheel**, **offline earnings**, quests, gem perks.
+* **Graphics quality** setting (Low/Medium/High), procedural medieval **music** with volume sliders.
 
 ## Secret codes
 
@@ -42,7 +39,7 @@ Enter in Menu → Secret code (once per save each).
 
 | Code | Reward |
 |---|---|
-| `xylof` | 100,000,000 coins |
+| `xylof` | 500,000,000 coins |
 | `plof` | 5,000 gems |
 | `gamer` | 1,000,000 coins |
 

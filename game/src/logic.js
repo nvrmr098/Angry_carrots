@@ -1,5 +1,7 @@
 // ===== Angry Carrots: game logic (no rendering, no DOM) =====
-import { RINGS, MAX_RING, BIOMES, ET, ETYPES, TT, TORD, WEAP, ST, PK, EXPAND_COST, PERKS, perkCost, CODES } from './data.js';
+import { RINGS, MAX_RING, BIOMES, ET, ETYPES, TT, TORD, WEAP, ST, PK, EXPAND_COST, PERKS, perkCost, CODES, DAY_LEN, DUSK, BOSSES, ABIL } from './data.js';
+import { initWater, waterAt } from './world.js';
+import { recalcBonus, addXP, rollRarity, makeItem, addItem } from './systems.js';
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -9,17 +11,20 @@ function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let 
 export const G = {
   S: null, pads: [], hero: null, castle: null, enemies: [], soldiers: [], proj: [], eproj: [], drops: [], chests: [],
   events: [], time: 0, over: false, raid: null, raidT: 150, spawnT: 2, chestT: 30, mineT: 0, questT: 0,
-  stormCd: 0, kingActive: false, padT: 0, curPad: null, totalMax: 0, guide: null, joy: { x: 0, z: 0 }, income: 0,
+  stormCd: 0, kingActive: false, padT: 0, curPad: null, totalMax: 0, guide: null, joy: { x: 0, z: 0 }, aimStick: { x: 0, z: 0 }, income: 0,
+  tod: 0.3, combo: { n: 0, t: 0 }, ab: { charge: 0, slam: 0, cry: 0 }, cryT: 0, tele: [], loot: [], B: {},
 };
 const emit = (t, d) => { if (G.events.length < 600) G.events.push([t, d]); };
 
 /* ---------------- save / load ---------------- */
 export function newSave() {
   return { v: 3, coins: 60, gems: 0, ring: 1, pl: [], perks: {}, time: 0, codes: {}, kingBeaten: false, finished: false,
-    st: { kills: 0, kt: {}, upgrades: 0, towerUps: 0, coinsEarned: 0, raids: 0, chests: 0, bosses: 0 }, quests: [], tut: 0, saved: 0 };
+    st: { kills: 0, kt: {}, upgrades: 0, towerUps: 0, coinsEarned: 0, raids: 0, chests: 0, bosses: 0, bestCombo: 0 }, quests: [], tut: 0, saved: 0,
+    xp: 0, hlvl: 1, sp: 0, skills: {}, inv: [], eq: {}, daily: null, spin: { tokens: 1, lastFree: 0 }, shop: {}, lastSeen: 0, noAds: false, tod: 0.3,
+    set: { quality: 'high', music: 0.5, sfx: 0.8, manualAim: false, autoEquip: true } };
 }
-export function serialize() { syncPads(); G.S.saved = Date.now(); return JSON.stringify(G.S); }
-function refreshCostMul() { G.costMul = 1 + 3.2 * Math.pow(progress(), 1.2); }
+export function serialize() { syncPads(); G.S.saved = Date.now(); G.S.lastSeen = Date.now(); return JSON.stringify(G.S); }
+function refreshCostMul() { G.costMul = 1 + 9 * Math.pow(progress(), 1.1); }
 function syncPads() { G.S.pl = G.pads.map(p => [p.l, Math.round(p.paid)]); }
 
 /* ---------------- world layout ---------------- */
@@ -68,6 +73,7 @@ export function buildDeco() {
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (G.pads.some(p => d2(p.x, p.z, x, z) < 8 * 8 || d2(p.dx, p.dz, x, z) < 6 * 6)) continue;
       if (onRoad(x, z, 4)) continue;
+      if (waterAt(x, z) > 0) continue;
       const list = BIOMES[bk].deco; out.push({ x, z, k: list[Math.floor(rnd() * list.length)], s: 0.7 + rnd() * 0.7, rot: rnd() * 6.28, ring: bk });
     }
   }
@@ -95,7 +101,7 @@ export function padVisible(p) {
 }
 export function padMax(p) { return PK[p.kind].max; }
 export function padCost(p) {
-  if (p.kind === 'expand') return Math.round(EXPAND_COST[p.ring + 1] * (1 + 0.8 * progress()));
+  if (p.kind === 'expand') return Math.round(EXPAND_COST[p.ring + 1] * (1 + 3 * progress()));
   if (p.kind === 'king') return 0;
   const K = PK[p.kind]; let c = K.base * Math.pow(K.g, p.l);
   if (p.kind === 'tower' || p.kind === 'mine') c *= Math.pow(2.35, p.ring - 1);
@@ -107,12 +113,14 @@ export function progress() { let s = 0; for (const p of G.pads) s += p.l; return
 export function weapon() {
   const l = lv('armory'), tier = Math.min(7, Math.floor(l / 5)), sub = l % 5 + (tier === 7 && l >= 35 ? 0 : 0);
   const W = WEAP[tier];
-  return { ...W, tier, sub, lvl: l + 1, dmg: W.dmg * (1 + 0.3 * sub) * (1 + 0.1 * perk('hdmg')) };
+  const B = G.B || {}, cry = G.cryT > 0;
+  return { ...W, tier, sub, lvl: l + 1, dmg: W.dmg * (1 + 0.3 * sub) * (1 + 0.1 * perk('hdmg')) * (1 + (B.dmg || 0) / 100) * (cry ? 1.5 : 1), rate: W.rate * (1 + (B.rate || 0) / 100) * (cry ? 1.3 : 1) };
 }
 export function heroStats() {
   const st = lv('stable'), sm = lv('smith');
-  return { spd: 13 * (1 + 0.07 * st) * (1 + 0.05 * perk('spd')), mag: (9 + 1.5 * st) * (1 + 0.2 * perk('mag')),
-    maxhp: Math.round(100 * (1 + 0.4 * sm)), armor: Math.min(0.5, 0.03 * sm) };
+  const B = G.B || {};
+  return { spd: 13 * (1 + 0.07 * st) * (1 + 0.05 * perk('spd')) * (1 + (B.spd || 0) / 100), mag: (9 + 1.5 * st) * (1 + 0.2 * perk('mag')) * (1 + (B.mag || 0) / 100),
+    maxhp: Math.round(100 * (1 + 0.4 * sm) * (1 + (B.hp || 0) / 100) * (1 + 0.04 * (G.S.hlvl - 1))), armor: Math.min(0.5, 0.03 * sm) };
 }
 export function castleStats() {
   const c = lv('castle');
@@ -120,13 +128,13 @@ export function castleStats() {
 }
 export function towerStats(p) {
   const T = TT[p.tt], l = Math.max(1, p.l);
-  return { dmg: T.dmg * (1 + 0.5 * (l - 1)) * Math.pow(1.6, p.ring - 1) * (1 + 0.1 * perk('tdmg')), range: T.range * (1 + 0.03 * (l - 1)), rate: T.rate * (1 + 0.05 * (l - 1)) };
+  return { dmg: T.dmg * (1 + 0.5 * (l - 1)) * Math.pow(1.6, p.ring - 1) * (1 + 0.1 * perk('tdmg')) * (1 + ((G.B && G.B.tdmg) || 0) / 100), range: T.range * (1 + 0.03 * (l - 1)), rate: T.rate * (1 + 0.05 * (l - 1)) };
 }
-export function mineRate(p) { return p.l * 0.35 * (1 + 0.5 * (p.ring - 1)) * (1 + 0.1 * perk('gold')); }
+export function mineRate(p) { return p.l * 0.35 * (1 + 0.5 * (p.ring - 1)) * (1 + 0.1 * perk('gold')) * (1 + ((G.B && G.B.coin) || 0) / 100); }
 export function armyInfo() {
   const l = lv('barracks'); if (!l) return { count: 0, tier: 0, mul: 1 };
   const tier = Math.min(4, Math.floor((l - 1) / 6)), sub = (l - 1) % 6;
-  return { count: Math.min(24, 1 + Math.ceil(l * 0.77)), tier, mul: (1 + 0.22 * sub) * (1 + 0.1 * perk('army')) };
+  return { count: Math.min(24, 1 + Math.ceil(l * 0.77)), tier, mul: (1 + 0.22 * sub) * (1 + 0.1 * perk('army')) * (1 + ((G.B && G.B.army) || 0) / 100) * (G.cryT > 0 ? 1.5 : 1) };
 }
 export function stormStats() {
   const s = lv('shrine'), W = weapon();
@@ -145,7 +153,10 @@ export function minRemaining() {
 export function initGame(save) {
   G.S = Object.assign(newSave(), save || {});
   G.S.st = Object.assign(newSave().st, G.S.st || {});
+  G.S.set = Object.assign(newSave().set, G.S.set || {}); G.S.spin = Object.assign(newSave().spin, G.S.spin || {}); G.S.inv = G.S.inv || []; G.S.eq = G.S.eq || {}; G.S.skills = G.S.skills || {};
+  recalcBonus();
   G.pads = buildPads();
+  initWater(G.pads, onRoad);
   G.totalMax = G.pads.reduce((a, p) => a + padMax(p), 0);
   (G.S.pl || []).forEach((v, i) => { if (G.pads[i]) { G.pads[i].l = v[0]; G.pads[i].paid = v[1] || 0; } });
   const hs = heroStats();
@@ -154,7 +165,8 @@ export function initGame(save) {
   G.castle = { x: 0, z: 0, hp: cs.maxhp, cd: 0, hurtT: 9 };
   G.enemies = []; G.soldiers = []; G.proj = []; G.eproj = []; G.drops = []; G.chests = [];
   G.events = []; G.time = 0; G.over = false; G.raid = null; G.raidT = 150; G.spawnT = 3; G.chestT = 25; G.stormCd = 0; G.kingActive = false;
-  G.padT = 0; G.curPad = null;
+  G.padT = 0; G.curPad = null; G.tod = G.S.tod || 0.3; G.combo = { n: 0, t: 0 }; G.ab = { charge: 0, slam: 0, cry: 0 }; G.cryT = 0; G.tele = []; G.loot = [];
+  G.raidT = ((((DUSK - G.tod) % 1) + 1) % 1) * DAY_LEN;
   refreshCostMul();
   rebuildArmy(true);
   if (!G.S.quests || !G.S.quests.length) { G.S.quests = []; for (let i = 0; i < 3; i++) G.S.quests.push(makeQuest(i)); }
@@ -199,7 +211,7 @@ export function spawnEnemy(k, ang, extra) {
 }
 function startRaid() {
   const ang = rand(0, Math.PI * 2), P = progress(), r = G.S.ring;
-  const n = Math.round(14 + 6 * r + 30 * P);
+  const n = Math.round((14 + 6 * r + 30 * P) * 1.35);
   G.raid = { ang, queue: n, t: 0, alive: 0, boss: r >= 3 };
   emit('raidStart', { ang, n });
 }
@@ -211,15 +223,15 @@ function updateSpawns(dt) {
   if (G.spawnT <= 0) { G.spawnT = 1.5 / ((1 + 0.2 * (r - 1)) * (1 + 1.2 * P)) * rand(0.7, 1.3) * (G.raid ? 2.5 : 1); if (G.enemies.length < 160) spawnEnemy(pickType(), rand(0, Math.PI * 2)); }
   // raids
   if (!G.raid) {
-    const prev = G.raidT; G.raidT -= dt;
+    const prev = G.raidT; G.raidT = ((((DUSK - G.tod) % 1) + 1) % 1) * DAY_LEN;
     if (prev > 20 && G.raidT <= 20) emit('raidWarn', {});
-    if (G.raidT <= 0) startRaid();
+    if (prev < 4 && G.raidT > DAY_LEN - 4) startRaid();
   } else {
     const R = G.raid; R.t += dt;
     while (R.queue > 0 && R.t > 0.12) { R.t -= 0.12; R.queue--; const e = spawnEnemy(pickType(), R.ang + rand(-0.45, 0.45), { raid: true }); }
-    if (R.queue === 0 && R.boss) { R.boss = false; spawnEnemy('boss', R.ang, { raid: true }); }
+    if (R.queue === 0 && R.boss) { R.boss = false; const bk = G.S.ring; const b = spawnEnemy('boss', R.ang, { raid: true, bk, col: BOSSES[bk].col, bt: 4 }); emit('banner', { icon: '💀', title: BOSSES[bk].name + ' appears!', sub: 'Watch the red circles and dodge!', small: true }); }
     if (R.queue === 0 && !R.boss && !G.enemies.some(e => e.raid && !e.dead)) {
-      G.raid = null; G.raidT = 160; G.S.st.raids++; G.S.gems += 10;
+      G.raid = null; G.S.st.raids++; G.S.gems += 10;
       spawnChest(0 + rand(-6, 6), 12 + rand(0, 4), true);
       emit('raidEnd', {}); emit('checkpoint', { auto: true });
     }
@@ -230,17 +242,26 @@ function updateSpawns(dt) {
 export function damage(e, amt, magic, src) {
   if (e.dead) return;
   if (e.T.armor && !magic) amt *= 1 - e.T.armor;
+  let crit = false; if (src === 'hero' && Math.random() < (G.B.crit || 0) / 100) { crit = true; amt *= 1 + (G.B.critD || 50) / 100; }
   e.hp -= amt; e.hitT = 0.12;
-  if (src === 'hero' && Math.random() < 0.25) emit('dmg', { x: e.x, z: e.z, y: e.sz * 2.4 + (e.air ? 4 : 0), v: Math.round(amt) });
+  if (src === 'hero' && (crit || Math.random() < 0.2)) emit('dmg', { x: e.x, z: e.z, y: e.sz * 2.4 + (e.air ? 4 : 0), v: Math.round(amt), crit });
   if (e.hp <= 0) kill(e);
 }
+export function comboMul() { return 1 + Math.min(G.combo.n, 150) * 0.02; }
+export function comboCoinMul() { return 1 + Math.min(G.combo.n, 100) * 0.004; }
 function kill(e) {
   e.dead = true; const S = G.S; S.st.kills++; S.st.kt[e.k] = (S.st.kt[e.k] || 0) + 1;
-  const th = threat(); let val = e.T.coin * Math.pow(th.hp, 0.35) * (1 + 0.1 * perk('gold')); if (e.k === 'king') val = e.T.coin;
+  G.combo.n++; G.combo.t = 2.6; if (G.combo.n > S.st.bestCombo) S.st.bestCombo = G.combo.n;
+  if ([10, 25, 50, 100, 200, 300, 500].includes(G.combo.n)) { emit('combo', { n: G.combo.n }); S.coins += Math.round(earnRate() * G.combo.n * 0.25); }
+  addXP((e.T.coin * 2 + 2) * (1 + 0.5 * (S.ring - 1)) * comboMul());
+  if (G.B.vamp && !G.hero.dead) G.hero.hp = Math.min(heroStats().maxhp, G.hero.hp + heroStats().maxhp * G.B.vamp / 100);
+  const lootCh = e.T.boss ? 1 : 0.012 * (1 + (G.B.luck || 0) / 100);
+  if (Math.random() < lootCh) { const r = rollRarity(e.k === 'king' ? 4 : e.T.boss ? 3 : 0, G.B.luck || 0); G.loot.push({ it: makeItem(r), x: e.x, z: e.z, t: 0 }); if (e.T.boss) G.loot.push({ it: makeItem(rollRarity(2, G.B.luck || 0)), x: e.x + 2, z: e.z + 1, t: 0 }); }
+  const th = threat(); let val = e.T.coin * Math.pow(th.hp, 0.35) * (1 + 0.1 * perk('gold')) * (1 + (G.B.coin || 0) / 100) * comboCoinMul(); if (e.k === 'king') val = e.T.coin;
   val = Math.max(1, Math.round(val));
   const pieces = Math.min(e.T.boss ? 24 : val > 30 ? 4 : val > 6 ? 3 : val > 2 ? 2 : 1, val);
   for (let i = 0; i < pieces; i++) { const a = Math.random() * 6.28, s = rand(3, 9); G.drops.push({ x: e.x, z: e.z, y: 1 + (e.air ? 4 : 0), vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: rand(6, 11), v: Math.floor(val / pieces) + (i < val % pieces ? 1 : 0), t: 0 }); }
-  emit('kill', { x: e.x, z: e.z, y: e.air ? 4 : 0, sz: e.sz, col: e.T.col, boss: !!e.T.boss });
+  emit('kill', { x: e.x, z: e.z, y: e.air ? 4 : 0, sz: e.sz, col: e.col || e.T.col, boss: !!e.T.boss, face: e.face });
   if (e.T.boss) { S.st.bosses++; S.gems += e.k === 'king' ? 300 : 20; spawnChest(e.x, e.z, true);
     if (e.k === 'king') { S.kingBeaten = true; G.kingActive = false; emit('victory', {}); emit('checkpoint', { auto: true }); } else emit('banner', { icon: '💀', title: 'Boss defeated!', sub: '+20 💎 and a golden chest' }); }
   if (e.T.split) for (let i = 0; i < 3; i++) spawnEnemy('runner', 0, { x: e.x + rand(-2, 2), z: e.z + rand(-2, 2), raid: e.raid, hp: ET.runner.hp * threat().hp * 1.4, max: ET.runner.hp * threat().hp * 1.4 });
@@ -253,22 +274,24 @@ function explodeBomb(e) {
   for (const s of G.soldiers) if (!s.dead && d2(s.x, s.z, e.x, e.z) < r2) hurtSoldier(s, e.dmg);
   if (d2(0, 0, e.x, e.z) < (11 + 4) ** 2) hurtCastle(e.dmg);
 }
-function hurtHero(d) { const h = G.hero, hs = heroStats(); if (h.dead) return; h.hp -= d * (1 - hs.armor); h.hurtT = 0; emit('heroHurt', {}); if (h.hp <= 0) { h.hp = 0; h.dead = true; h.respT = 4; emit('heroDown', {}); } }
+function hurtHero(d) { const h = G.hero, hs = heroStats(); if (h.dead || h.inv > 0) return; h.hp -= d * (1 - hs.armor); h.hurtT = 0; emit('heroHurt', {}); if (h.hp <= 0) { h.hp = 0; h.dead = true; h.respT = 4; emit('heroDown', {}); } }
 function hurtSoldier(s, d) { s.hp -= d; if (s.hp <= 0) { s.dead = true; s.respT = 9; emit('soldierDown', { x: s.x, z: s.z }); } }
 function hurtCastle(d) { const c = G.castle; c.hp -= d; c.hurtT = 0; emit('castleHurt', {}); if (c.hp <= 0 && !G.over) { c.hp = 0; G.over = true; emit('defeat', {}); } }
 
 function heroFire(dt) {
   const h = G.hero; if (h.dead) return;
   const W = weapon(); h.cd -= dt;
-  const tg = nearest(h.x, h.z, W.range);
-  if (tg) { const lead = Math.hypot(tg.x - h.x, tg.z - h.z) / (W.spd || 999); h.aim = Math.atan2((tg.z + (tg.vz || 0) * lead) - h.z, (tg.x + (tg.vx || 0) * lead) - h.x); }
+  const manual = G.S.set.manualAim && (G.aimStick.x || G.aimStick.z);
+  const tg = manual ? (nearest(h.x, h.z, W.range) || { x: h.x + G.aimStick.x, z: h.z + G.aimStick.z }) : nearest(h.x, h.z, W.range);
+  if (manual) { h.aim = Math.atan2(G.aimStick.z, G.aimStick.x); }
+  else if (tg) { const lead = Math.hypot(tg.x - h.x, tg.z - h.z) / (W.spd || 999); h.aim = Math.atan2((tg.z + (tg.vz || 0) * lead) - h.z, (tg.x + (tg.vx || 0) * lead) - h.x); }
   else { if (h.cd < 0) h.cd = 0; return; }
   let guard = 0;
   while (h.cd <= 0 && guard++ < 4) {
     h.cd += 1 / W.rate;
     const y = 2.6, a = h.aim;
     if (W.k === 'laser') { laserBeam(h.x, h.z, a, W.range, W.dmg, 'hero'); emit('beam', { x1: h.x, z1: h.z, y, a, len: W.range, col: 0x7af0ff, w: 0.35 }); emit('shoot', { k: 'laser' }); continue; }
-    const n = W.pellets || 1;
+    const n = (W.pellets || 1) + (G.B.multi || 0);
     for (let i = 0; i < n; i++) {
       const aa = a + (n > 1 ? (i - (n - 1) / 2) * 0.08 + rand(-0.03, 0.03) : (W.k === 'bullet' && W.rate > 4 ? rand(-0.05, 0.05) : 0));
       G.proj.push({ k: W.k, src: 'hero', x: h.x + Math.cos(aa) * 1.5, z: h.z + Math.sin(aa) * 1.5, y, vx: Math.cos(aa) * W.spd, vz: Math.sin(aa) * W.spd, vy: 0,
@@ -383,6 +406,8 @@ function updateEnemies(dt) {
     e.anim += dt; e.hitT -= dt;
     if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slowA = 0; }
     if (e.burnT > 0) { e.burnT -= dt; e.hp -= e.burn * dt; if (e.hp <= 0) { kill(e); continue; } }
+    if (e.stunT > 0) { e.stunT -= dt; e.vx = e.vz = 0; continue; }
+    if (e.T.boss && bossAI(e, dt)) { e.vx = e.vz = 0; continue; }
     if (e.T.heal) { e.healT -= dt; if (e.healT <= 0) { e.healT = 2.4; emit('heal', { x: e.x, z: e.z }); query(e.x, e.z, 9, o => { if (o !== e && d2(o.x, o.z, e.x, e.z) < 81) o.hp = Math.min(o.max, o.hp + o.max * 0.1); }); } }
     // targeting
     e.retT -= dt;
@@ -475,7 +500,7 @@ export function levelUp(p) {
   switch (p.kind) {
     case 'expand': S.ring++; S.gems += 25; emit('banner', { icon: '🚩', title: 'New land: ' + BIOMES[S.ring].name, sub: 'New towers, mines and stronger carrots ahead! +25 💎' }); emit('expand', { ring: S.ring }); emit('checkpoint', { auto: true });
       if (S.ring === 6 || S.ring === 2 || S.ring === 4) {} break;
-    case 'king': G.kingActive = true; spawnEnemy('king', -Math.PI / 2); for (let i = 0; i < 6; i++) spawnEnemy('golem', -Math.PI / 2 + rand(-0.6, 0.6)); emit('banner', { icon: '👑', title: 'The Carrot King awakens!', sub: 'Defeat him to save the kingdom' }); break;
+    case 'king': G.kingActive = true; spawnEnemy('king', -Math.PI / 2, { bk: 8, bt: 3 }); for (let i = 0; i < 6; i++) spawnEnemy('golem', -Math.PI / 2 + rand(-0.6, 0.6)); emit('banner', { icon: '👑', title: 'The Carrot King awakens!', sub: 'Defeat him to save the kingdom' }); break;
     case 'armory': { const W = weapon(); if (W.tier !== oldW) emit('banner', { icon: W.icon, title: 'NEW WEAPON: ' + W.name + '!', sub: 'Your knight is way stronger now' }); break; }
     case 'barracks': { rebuildArmy(false); const A = armyInfo(); if (before === 0) emit('banner', { icon: '⚔️', title: 'Your army joins you!', sub: 'Soldiers ride with you and fight' }); else if (A.tier !== oldA) emit('banner', { icon: '⚔️', title: 'Army upgraded: ' + ST[A.tier].name + '!', sub: A.count + ' soldiers fight by your side' }); break; }
     case 'smith': { const hs = heroStats(); G.hero.hp = hs.maxhp; break; }
@@ -514,12 +539,15 @@ function updateDrops(dt) {
     c.t += dt;
     if (!h.dead && d2(c.x, c.z, h.x, h.z) < 3.5 * 3.5) {
       c.done = true; G.S.st.chests++; if (c.gold) G.S.gems += 3;
+      if (Math.random() < (c.gold ? 0.85 : 0.3)) G.loot.push({ it: makeItem(rollRarity(c.gold ? 2 : 0, G.B.luck || 0)), x: c.x + 1.5, z: c.z + 1.5, t: 0 });
       const n = Math.min(20, Math.max(4, Math.round(c.v / 15)));
       for (let i = 0; i < n; i++) { const a = rand(0, 6.28), s = rand(3, 9); G.drops.push({ bonus: true, x: c.x, z: c.z, y: 1.5, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: rand(10, 16), v: Math.floor(c.v / n) + (i < c.v % n ? 1 : 0), t: 0 }); }
       emit('chest', { x: c.x, z: c.z, gold: c.gold, v: c.v });
     }
   }
   G.chests = G.chests.filter(c => !c.done);
+  for (const l of G.loot) { l.t += dt; if (!h.dead && l.t > 0.4 && d2(l.x, l.z, h.x, h.z) < mag * mag) { l.done = true; addItem(l.it); } }
+  G.loot = G.loot.filter(l => !l.done);
 }
 
 /* ---------------- quests ---------------- */
@@ -568,10 +596,16 @@ function updateTutorial() {
 export function update(dt) {
   if (G.over) return;
   G.time += dt; G.S.time += dt; G.frame = (G.frame || 0) + 1;
+  G.tod = (G.tod + dt / DAY_LEN) % 1; G.S.tod = G.tod;
+  if (G.combo.n) { G.combo.t -= dt; if (G.combo.t <= 0) { G.combo.n = 0; } }
+  if (G.cryT > 0) G.cryT -= dt;
+  for (const k in G.ab) if (G.ab[k] > 0) G.ab[k] -= dt;
   const h = G.hero, hs = heroStats();
+  if (h.inv > 0) h.inv -= dt;
+  if (h.dashT > 0 || h.jumpT > 0) { moveSpecial(dt); }
   // hero
   if (h.dead) { h.respT -= dt; if (h.respT <= 0) { h.dead = false; h.hp = hs.maxhp; h.x = 0; h.z = 14; emit('heroUp', {}); } }
-  else {
+  else if (!(h.dashT > 0 || h.jumpT > 0)) {
     let mx = G.joy.x, mz = G.joy.z; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
     h.moving = ml > 0.1;
     if (h.moving) { h.x += mx * hs.spd * dt; h.z += mz * hs.spd * dt; h.face = Math.atan2(mz, mx); h.anim += dt; }
@@ -593,6 +627,7 @@ export function update(dt) {
   updateEnemies(dt);
   updateProjectiles(dt);
   updateDrops(dt);
+  updateTele(dt);
   // mines
   G.mineT += dt; if (G.income > 0) { const g = G.income * dt; G.S.coins += g; G.S.st.coinsEarned += g; G.baseEarned = (G.baseEarned || 0) + g; }
   if (G.mineT > 4) { G.mineT = 0; for (const p of G.pads) if (p.kind === 'mine' && p.l && padVisible(p)) emit('mineTick', { pad: p, v: Math.round(mineRate(p) * 4) }); }
@@ -615,4 +650,64 @@ export function redeem(code) {
   if (G.S.codes[code]) return { ok: false, msg: 'Code already used on this save' };
   G.S.codes[code] = true; if (C.coins) G.S.coins += C.coins; if (C.gems) G.S.gems += C.gems;
   return { ok: true, msg: C.msg };
+}
+
+/* ===================== v3: abilities ===================== */
+function heroDps() { const W = weapon(); return W.dmg * W.rate * (W.pellets || 1) * (1 + (G.B.multi || 0) * 0.6); }
+const cdMul = () => 1 - (G.B.cdr || 0) / 100;
+function moveDir() { const h = G.hero; const l = Math.hypot(G.joy.x, G.joy.z); return l > 0.15 ? Math.atan2(G.joy.z, G.joy.x) : h.face; }
+export function abilityCd(k) { return k === 'storm' ? G.stormCd : G.ab[k]; }
+export function abilityMax(k) { if (k === 'storm') return stormStats().cd; const sk = G.S.skills || {}; return (ABIL[k].cd - (k === 'charge' ? 0.5 * (sk.chargeM || 0) : 0)) * cdMul(); }
+export function useAbility(k) {
+  const h = G.hero; if (h.dead || G.over) return false;
+  if (k === 'storm') return useStorm();
+  if (G.ab[k] > 0 || h.dashT > 0 || h.jumpT > 0) return false;
+  G.ab[k] = abilityMax(k);
+  if (k === 'charge') { h.dashT = 0.38; h.dashA = moveDir(); h.face = h.dashA; h.inv = 0.45; h.hitSet = []; emit('charge', {}); }
+  else if (k === 'slam') { const a = moveDir(), d = 11; h.jumpT = 0.6; h.jumpMax = 0.6; h.jx0 = h.x; h.jz0 = h.z; h.jx1 = h.x + Math.cos(a) * d; h.jz1 = h.z + Math.sin(a) * d; h.inv = 0.7; h.face = a; emit('jump', {}); }
+  else if (k === 'cry') { G.cryT = 8 + (G.B.cryT || 0); const hs = heroStats(); h.hp = Math.min(hs.maxhp, h.hp + hs.maxhp * 0.25); for (const s of G.soldiers) if (!s.dead) s.hp = Math.min(s.max, s.hp + s.max * 0.4); emit('cry', { x: h.x, z: h.z }); }
+  return true;
+}
+function clampHero() { const h = G.hero, R = RINGS[G.S.ring] - 1.5, hr = Math.hypot(h.x, h.z); if (hr > R) { h.x *= R / hr; h.z *= R / hr; } if (hr < 10.5) { const k = 10.5 / Math.max(hr, 0.01); h.x *= k; h.z *= k; } }
+function moveSpecial(dt) {
+  const h = G.hero;
+  if (h.dashT > 0) {
+    h.dashT -= dt; const sp = 55; h.x += Math.cos(h.dashA) * sp * dt; h.z += Math.sin(h.dashA) * sp * dt; h.anim += dt * 2; h.moving = true; clampHero();
+    const dmg = heroDps() * 1.6 * (1 + (G.B.chargeD || 0) / 100);
+    query(h.x, h.z, 5, e => { if (h.hitSet.includes(e) || e.air) return; if (d2(h.x, h.z, e.x, e.z) < (3 + e.r) ** 2) { h.hitSet.push(e); damage(e, dmg, false, 'hero'); if (!e.T.boss) { e.x += Math.cos(h.dashA) * 4 + Math.cos(h.dashA + Math.PI / 2) * (Math.random() - 0.5) * 6; e.z += Math.sin(h.dashA) * 4; e.stunT = 0.6; } } });
+  } else if (h.jumpT > 0) {
+    h.jumpT -= dt; const f = 1 - Math.max(0, h.jumpT) / h.jumpMax; h.x = h.jx0 + (h.jx1 - h.jx0) * f; h.z = h.jz0 + (h.jz1 - h.jz0) * f; h.jy = Math.sin(f * Math.PI) * 7; clampHero();
+    if (h.jumpT <= 0) { h.jy = 0; const r = 7.5 * (1 + (G.B.slamD || 0) / 200), dmg = heroDps() * 2.6 * (1 + (G.B.slamD || 0) / 100);
+      query(h.x, h.z, r + 3, e => { if (d2(h.x, h.z, e.x, e.z) < (r + e.r) ** 2) { damage(e, dmg, true, 'hero'); if (!e.T.boss) { e.stunT = 1.8; const a = Math.atan2(e.z - h.z, e.x - h.x); e.x += Math.cos(a) * 3; e.z += Math.sin(a) * 3; } else e.stunT = 0.5; } });
+      emit('slam', { x: h.x, z: h.z, r }); }
+  }
+}
+/* ===================== v3: boss attacks with telegraphs ===================== */
+function bossAI(e, dt) {
+  const h = G.hero; const B = BOSSES[e.bk || Math.min(8, G.S.ring)] || BOSSES[1];
+  if (e.dashT > 0) { e.dashT -= dt; e.x += Math.cos(e.dashA) * 32 * dt; e.z += Math.sin(e.dashA) * 32 * dt; e.anim += dt * 3;
+    if (!h.dead && d2(e.x, e.z, h.x, h.z) < (e.r + 2.5) ** 2 && !e.dashHit) { e.dashHit = true; hurtHero(e.dmg * 1.2); }
+    for (const s of G.soldiers) if (!s.dead && d2(e.x, e.z, s.x, s.z) < (e.r + 1.5) ** 2) hurtSoldier(s, e.dmg); return true; }
+  if (e.windT > 0) { e.windT -= dt; if (e.windT <= 0 && e.pending) { const p = e.pending; e.pending = null; if (p === 'charge') { e.dashT = 0.9; e.dashHit = false; } if (p === 'fan') { for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2 + e.anim; G.eproj.push({ x: e.x, z: e.z, y: 2, vx: Math.cos(a) * 18, vz: Math.sin(a) * 18, dmg: e.dmg * 0.5, life: 2.2, big: true }); } emit('bossFan', { x: e.x, z: e.z }); } } return true; }
+  e.bt = (e.bt === undefined ? 3 : e.bt) - dt;
+  if (e.bt > 0) return false;
+  const near = !h.dead && d2(e.x, e.z, h.x, h.z) < 40 * 40;
+  const list = e.k === 'king' ? ['slam', 'fan', 'summon', 'charge', 'meteor'] : B.atk;
+  const a = list[Math.floor(Math.random() * list.length)];
+  e.bt = (e.k === 'king' ? 3 : 4.5) + Math.random() * 2;
+  if (a === 'slam') { G.tele.push({ k: 'circle', x: e.x, z: e.z, r: 8 + e.r, t: 0, T: 1.3, dmg: e.dmg * 1.4 }); e.windT = 1.3; }
+  else if (a === 'summon') { for (let i = 0; i < 5; i++) spawnEnemy('runner', 0, { x: e.x + rand(-4, 4), z: e.z + rand(-4, 4), raid: e.raid }); emit('summon', { x: e.x, z: e.z }); }
+  else if (a === 'fan') { e.windT = 0.8; e.pending = 'fan'; G.tele.push({ k: 'circle', x: e.x, z: e.z, r: e.r + 3, t: 0, T: 0.8, dmg: 0 }); }
+  else if (a === 'charge' && near) { e.dashA = Math.atan2(h.z - e.z, h.x - e.x); e.face = e.dashA; e.windT = 1.0; e.pending = 'charge'; G.tele.push({ k: 'line', x: e.x, z: e.z, a: e.dashA, len: 30, w: e.r * 2 + 1, t: 0, T: 1.0, dmg: 0 }); }
+  else if (a === 'meteor' && near) { for (let i = 0; i < 6; i++) G.tele.push({ k: 'circle', x: h.x + rand(-9, 9), z: h.z + rand(-9, 9), r: 4, t: -i * 0.15, T: 1.4, dmg: e.dmg * 0.9, meteor: true }); }
+  else { G.tele.push({ k: 'circle', x: e.x, z: e.z, r: 8 + e.r, t: 0, T: 1.3, dmg: e.dmg * 1.4 }); e.windT = 1.3; }
+  return true;
+}
+function updateTele(dt) {
+  const h = G.hero;
+  for (const t of G.tele) { t.t += dt; if (t.t < t.T) continue; t.done = true; if (t.k !== 'circle' || !t.dmg) continue;
+    if (!h.dead && d2(h.x, h.z, t.x, t.z) < t.r * t.r) hurtHero(t.dmg);
+    for (const s of G.soldiers) if (!s.dead && d2(s.x, s.z, t.x, t.z) < t.r * t.r) hurtSoldier(s, t.dmg);
+    emit('explode', { x: t.x, z: t.z, r: t.r, col: t.meteor ? 0xff5a1a : 0xff8a4a }); }
+  G.tele = G.tele.filter(t => !t.done);
 }

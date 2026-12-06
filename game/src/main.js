@@ -1,303 +1,385 @@
-// ===== Angry Carrots: UI, input, audio, main loop =====
-import { RINGS, BIOMES, ET, TT, WEAP, ST, PK, PERKS, perkCost } from './data.js';
+// ===== Angry Carrots v3: UI, input, audio, main loop =====
+import { RINGS, BIOMES, TT, WEAP, ST, PERKS, perkCost, RARITY, SLOTS, AFFIX, SKILLS, ABIL, DAILY, SPIN, SHOP } from './data.js';
 import * as L from './logic.js';
 import { G } from './logic.js';
+import * as SY from './systems.js';
 import * as R from './render.js';
+import { playIntro } from './intro.js';
+import { initMusic, setVolumes, setMood, startMusic } from './music.js';
+import { ENV } from './env.js';
 
 const $ = id => document.getElementById(id);
-const SAVE_KEY = 'angryCarrots3d_save';
-let mode = 'title';
+const SAVE_KEY = 'angryCarrots3d_save', SET_KEY = 'angryCarrots3d_settings';
+let mode = 'boot';
+const fmt = n => R.fmt(n);
+
+/* ---------------- settings (stored separately so quality applies before load) ---------------- */
+let SET = { quality: 'high', music: 0.5, sfx: 0.8, manualAim: false, autoEquip: true, intro: true };
+try { Object.assign(SET, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) { }
+function saveSet() { try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) { } if (G.S) Object.assign(G.S.set, { manualAim: SET.manualAim, autoEquip: SET.autoEquip }); setVolumes(SET.music, SET.sfx); }
 
 /* ---------------- audio ---------------- */
-let AC = null; const lastSnd = {};
-function initAudio() { if (AC) { if (AC.state === 'suspended') AC.resume(); return; } try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
-function tone(f1, f2, d, type, v, delay = 0) {
-  const now = AC.currentTime + delay; const o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f1, now); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), now + d);
-  g.gain.setValueAtTime(v, now); g.gain.exponentialRampToValueAtTime(0.0001, now + d); o.connect(g); g.connect(AC.destination); o.start(now); o.stop(now + d + 0.03);
-}
+let AC = null, SFX = null; const lastSnd = {};
+function initAudio() { if (AC) { if (AC.state === 'suspended') AC.resume(); return; } try { AC = new (window.AudioContext || window.webkitAudioContext)(); SFX = initMusic(AC, SET.music, SET.sfx).sfxGain; startMusic(); } catch (e) { AC = null; } }
+function tone(f1, f2, d, type, v, delay = 0) { const now = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f1, now); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), now + d); g.gain.setValueAtTime(v, now); g.gain.exponentialRampToValueAtTime(0.0001, now + d); o.connect(g); g.connect(SFX); o.start(now); o.stop(now + d + 0.03); }
+function noise(d, v, fq) { const n = AC.createBufferSource(), b = AC.createBuffer(1, AC.sampleRate * d, AC.sampleRate), x = b.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 2); n.buffer = b; const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = fq; const g = AC.createGain(); g.gain.value = v; n.connect(f); f.connect(g); g.connect(SFX); n.start(); }
 function snd(n) {
-  if (!AC || G.S.muted) return; const now = AC.currentTime; if (lastSnd[n] && now - lastSnd[n] < 0.07) return; lastSnd[n] = now;
-  try {
-    switch (n) {
-      case 'arrow': tone(900, 500, 0.05, 'triangle', 0.02); break;
-      case 'gun': tone(300, 80, 0.07, 'square', 0.025); break;
-      case 'rocket': tone(200, 600, 0.25, 'sawtooth', 0.03); break;
-      case 'laser': tone(1600, 400, 0.08, 'sawtooth', 0.02); break;
-      case 'boom': tone(140, 40, 0.3, 'sawtooth', 0.05); break;
-      case 'zap': tone(1800, 300, 0.1, 'sawtooth', 0.02); break;
-      case 'coin': tone(1300, 1900, 0.06, 'sine', 0.03); break;
-      case 'pay': tone(700 + Math.random() * 200, 900, 0.04, 'sine', 0.025); break;
-      case 'level': [523, 659, 784, 1047].forEach((f, i) => tone(f, f * 1.01, 0.18, 'triangle', 0.05, i * 0.07)); break;
-      case 'big': [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.25, 'triangle', 0.06, i * 0.09)); break;
-      case 'hurt': tone(160, 60, 0.3, 'square', 0.05); break;
-      case 'horn': tone(220, 200, 0.9, 'sawtooth', 0.05); tone(165, 150, 0.9, 'sawtooth', 0.04, 0.05); break;
-      case 'die': tone(500, 150, 0.08, 'triangle', 0.015); break;
-      case 'quest': [659, 784, 988].forEach((f, i) => tone(f, f, 0.15, 'sine', 0.05, i * 0.08)); break;
-      case 'storm': tone(300, 1200, 0.4, 'triangle', 0.05); break;
-      case 'lose': tone(400, 80, 1, 'sawtooth', 0.06); break;
-    }
-  } catch (e) { }
+  if (!AC || !SFX) return; const now = AC.currentTime; if (lastSnd[n] && now - lastSnd[n] < 0.07) return; lastSnd[n] = now;
+  try { switch (n) {
+    case 'arrow': tone(900, 500, 0.05, 'triangle', 0.03); break; case 'gun': tone(260, 70, 0.08, 'square', 0.03); noise(0.06, 0.05, 2000); break;
+    case 'rocket': tone(200, 600, 0.25, 'sawtooth', 0.03); break; case 'laser': tone(1600, 400, 0.08, 'sawtooth', 0.025); break;
+    case 'boom': tone(140, 40, 0.3, 'sawtooth', 0.05); noise(0.35, 0.12, 700); break; case 'zap': tone(1800, 300, 0.1, 'sawtooth', 0.025); break;
+    case 'coin': tone(1300, 1900, 0.06, 'sine', 0.04); break; case 'pay': tone(700 + Math.random() * 200, 900, 0.04, 'sine', 0.03); break;
+    case 'level': [523, 659, 784, 1047].forEach((f, i) => tone(f, f * 1.01, 0.18, 'triangle', 0.06, i * 0.07)); break;
+    case 'big': [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.25, 'triangle', 0.07, i * 0.09)); break;
+    case 'hurt': tone(160, 60, 0.3, 'square', 0.05); break; case 'horn': tone(220, 200, 0.9, 'sawtooth', 0.06); tone(165, 150, 0.9, 'sawtooth', 0.05, 0.05); break;
+    case 'die': tone(500, 150, 0.08, 'triangle', 0.02); noise(0.08, 0.04, 1200); break; case 'quest': [659, 784, 988].forEach((f, i) => tone(f, f, 0.15, 'sine', 0.06, i * 0.08)); break;
+    case 'storm': tone(300, 1200, 0.4, 'triangle', 0.06); break; case 'lose': tone(400, 80, 1, 'sawtooth', 0.07); break;
+    case 'charge': tone(180, 420, 0.3, 'sawtooth', 0.05); noise(0.3, 0.08, 900); break; case 'slam': tone(120, 30, 0.45, 'square', 0.07); noise(0.5, 0.2, 500); break;
+    case 'cry': [196, 247, 294].forEach((f, i) => tone(f, f * 1.02, 0.6, 'sawtooth', 0.05, i * 0.04)); break;
+    case 'loot': [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.2, 'sine', 0.06, i * 0.06)); break;
+    case 'thunder': noise(1.6, 0.25, 300); break; case 'tick': tone(1200, 1100, 0.03, 'square', 0.02); break;
+    case 'combo': [784, 988, 1319].forEach((f, i) => tone(f, f, 0.14, 'square', 0.035, i * 0.05)); break;
+  } } catch (e) { }
 }
+ENV.onThunder = () => snd('thunder');
 
 /* ---------------- saving ---------------- */
 function loadSave() { try { const r = localStorage.getItem(SAVE_KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
-function checkpoint(manual) {
-  try { localStorage.setItem(SAVE_KEY, L.serialize()); } catch (e) { toast('⚠ Could not save'); return false; }
-  saveAge = 0; if (manual) toast('💾 Game saved! You will continue from here.'); else toast('💾 Checkpoint saved', true);
-  return true;
-}
 let saveAge = 0;
-function safeToSave() { return !G.raid && !G.kingActive && G.castle.hp > L.castleStats().maxhp * 0.5 && !G.over; }
+function checkpoint(manual) { try { localStorage.setItem(SAVE_KEY, L.serialize()); } catch (e) { toast('⚠ Could not save'); return false; } saveAge = 0; toast(manual ? '💾 Game saved! You continue from here if the castle falls.' : '💾 Checkpoint saved', !manual); return true; }
+function safeToSave() { return G.S && !G.raid && !G.kingActive && G.castle.hp > L.castleStats().maxhp * 0.5 && !G.over; }
 
 /* ---------------- toasts, banners, floats ---------------- */
-function toast(text, small) { const t = document.createElement('div'); t.className = 'toast' + (small ? ' small' : ''); t.textContent = text; $('toasts').appendChild(t); setTimeout(() => t.classList.add('out'), small ? 1800 : 2600); setTimeout(() => t.remove(), small ? 2300 : 3100); }
+function toast(text, small, col) { const t = document.createElement('div'); t.className = 'toast' + (small ? ' small' : ''); if (col) t.style.borderColor = col; t.innerHTML = text; $('toasts').appendChild(t); setTimeout(() => t.classList.add('out'), small ? 1800 : 2800); setTimeout(() => t.remove(), small ? 2300 : 3300); while ($('toasts').children.length > 4) $('toasts').firstChild.remove(); }
 const bannerQ = []; let bannerT = 0;
 function banner(icon, title, sub, small) { bannerQ.push({ icon, title, sub, small }); }
 function tickBanner(dt) {
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('show'); return; }
   const b = bannerQ.shift(); if (!b) return;
   $('bIcon').textContent = b.icon; $('bTitle').textContent = b.title; $('bSub').textContent = b.sub || '';
-  const el = $('banner'); el.classList.toggle('small', !!b.small); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
-  bannerT = b.small ? 1.8 : 3; snd(b.small ? 'level' : 'big');
+  const el = $('banner'); el.classList.toggle('small', !!b.small); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); bannerT = b.small ? 1.8 : 3; snd(b.small ? 'level' : 'big');
 }
-let tipT = 0;
-function tip(text) { $('tip').textContent = text; $('tip').classList.add('show'); tipT = 6; }
+let tipT = 0; function tip(text) { $('tip').textContent = text; $('tip').classList.add('show'); tipT = 6; }
 const floats = [];
-function floatText(x, y, z, text, cls) {
-  if (floats.length > 40) { const f = floats.shift(); f.el.remove(); }
-  const el = document.createElement('div'); el.className = 'float ' + (cls || ''); el.textContent = text; $('floats').appendChild(el);
-  floats.push({ el, x, y, z, life: 1.1, max: 1.1 });
-}
-function tickFloats(dt) {
-  for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.life -= dt; if (f.life <= 0) { f.el.remove(); floats.splice(i, 1); continue; }
-    const p = R.toScreen(f.x, f.y + (1 - f.life / f.max) * 3, f.z); f.el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-50%) scale(${0.8 + Math.min(1, (f.max - f.life) * 6) * 0.3})`; f.el.style.opacity = Math.min(1, f.life * 2.5); }
-}
+function floatText(x, y, z, text, cls) { if (floats.length > 45) { const f = floats.shift(); f.el.remove(); } const el = document.createElement('div'); el.className = 'float ' + (cls || ''); el.textContent = text; $('floats').appendChild(el); floats.push({ el, x, y, z, life: 1.1, max: 1.1 }); }
+function tickFloats(dt) { for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.life -= dt; if (f.life <= 0) { f.el.remove(); floats.splice(i, 1); continue; } const p = R.toScreen(f.x, f.y + (1 - f.life / f.max) * 3, f.z); f.el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-50%) scale(${0.8 + Math.min(1, (f.max - f.life) * 6) * 0.35})`; f.el.style.opacity = Math.min(1, f.life * 2.5); } }
 let coinAgg = 0, coinAggT = 0;
 
-/* ---------------- events -> UI/audio ---------------- */
+/* ---------------- events ---------------- */
+let raidAng = null;
 function uiEvents(evs) {
-  for (const [t, d] of evs) {
-    switch (t) {
-      case 'shoot': snd(d.k === 'arrow' || d.k === 'bolt' ? 'arrow' : d.k === 'rocket' ? 'rocket' : d.k === 'laser' ? 'laser' : d.k === 'zap' ? 'zap' : d.k === 'cannon' ? 'boom' : 'gun'); break;
-      case 'kill': snd(d.boss ? 'boom' : 'die'); break;
-      case 'explode': if (!d.small) snd('boom'); break;
-      case 'coin': coinAgg += d.v; snd('coin'); break;
-      case 'dmg': floatText(d.x, d.y, d.z, d.v, 'dmg'); break;
-      case 'levelup': { const p = d.pad; snd('level'); floatText(p.dx, 3, p.dz, p.kind === 'expand' ? 'NEW LAND!' : 'LEVEL UP!', 'lvl'); if (navigator.vibrate) try { navigator.vibrate(25); } catch (e) { } break; }
-      case 'banner': banner(d.icon, d.title, d.sub, d.small); break;
-      case 'toast': toast(d.text); break;
-      case 'tip': tip(d.text); break;
-      case 'mineTick': if (d.v > 0) floatText(d.pad.x, 6, d.pad.z, '+' + R.fmt(d.v), 'gold'); break;
-      case 'quest': snd('quest'); toast(`✅ Quest done: ${d.q.txt}  +${R.fmt(d.q.coins)}🪙 +${d.q.gems}💎`); break;
-      case 'chest': toast(`🎁 ${d.gold ? 'Golden chest' : 'Chest'}: +${R.fmt(d.v)} coins${d.gold ? ' +3 💎' : ''}`, true); break;
-      case 'raidWarn': snd('horn'); $('raidWarn').classList.add('show'); $('raidWarn').textContent = '🌙 Night raid in 20 seconds!'; break;
-      case 'raidStart': snd('horn'); $('raidWarn').textContent = '⚔ NIGHT RAID! Defend the castle!'; $('raidWarn').classList.add('show'); raidAng = d.ang; break;
-      case 'raidEnd': $('raidWarn').classList.remove('show'); raidAng = null; banner('🌅', 'Raid survived!', '+10 💎 and a golden chest by the castle'); break;
-      case 'checkpoint': checkpoint(false); break;
-      case 'heroHurt': snd('hurt'); break;
-      case 'castleHurt': $('castleBarWrap').classList.add('hit'); setTimeout(() => $('castleBarWrap').classList.remove('hit'), 150); break;
-      case 'heroDown': tip('Your knight fell! Back in 4 seconds…'); break;
-      case 'storm': snd('storm'); break;
-      case 'expand': break;
-      case 'defeat': snd('lose'); onDefeat(); break;
-      case 'victory': banner('👑', 'THE CARROT KING IS DEFEATED!', 'The kingdom is saved! +300 💎'); setTimeout(() => showScreen('sVictory'), 3200); break;
-      case 'finished': banner('🏆', 'KINGDOM 100% COMPLETE!', 'You are a legendary ruler!'); break;
-    }
+  for (const [t, d] of evs) switch (t) {
+    case 'shoot': snd(d.k === 'arrow' || d.k === 'bolt' ? 'arrow' : d.k === 'rocket' ? 'rocket' : d.k === 'laser' ? 'laser' : d.k === 'zap' ? 'zap' : d.k === 'cannon' ? 'boom' : 'gun'); break;
+    case 'kill': snd(d.boss ? 'boom' : 'die'); break;
+    case 'explode': if (!d.small) snd('boom'); break;
+    case 'coin': coinAgg += d.v; snd('coin'); break;
+    case 'dmg': floatText(d.x, d.y, d.z, (d.crit ? '💥' : '') + fmt(d.v), d.crit ? 'crit' : 'dmg'); break;
+    case 'levelup': { const p = d.pad; snd('level'); floatText(p.dx, 3, p.dz, p.kind === 'expand' ? 'NEW LAND!' : 'LEVEL UP!', 'lvl'); try { navigator.vibrate && navigator.vibrate(25); } catch (e) { } break; }
+    case 'banner': banner(d.icon, d.title, d.sub, d.small); break;
+    case 'toast': toast(d.text); break;
+    case 'tip': tip(d.text); break;
+    case 'mineTick': if (d.v > 0) floatText(d.pad.x, 6, d.pad.z, '+' + fmt(d.v), 'gold'); break;
+    case 'quest': snd('quest'); toast(`✅ <b>Quest done:</b> ${d.q.txt} &nbsp;+${fmt(d.q.coins)}🪙 +${d.q.gems}💎`); break;
+    case 'chest': toast(`🎁 ${d.gold ? 'Golden chest' : 'Chest'}: +${fmt(d.v)} coins${d.gold ? ' +3 💎' : ''}`, true); break;
+    case 'raidWarn': snd('horn'); $('raidWarn').classList.add('show'); setMood('battle'); break;
+    case 'raidStart': snd('horn'); $('raidWarn').classList.add('show'); raidAng = d.ang; setMood('battle'); break;
+    case 'raidEnd': $('raidWarn').classList.remove('show'); raidAng = null; setMood('calm'); banner('🌅', 'Raid survived!', '+10 💎 and a golden chest by the castle'); break;
+    case 'checkpoint': checkpoint(false); break;
+    case 'heroHurt': snd('hurt'); $('hurtFx').classList.remove('on'); void $('hurtFx').offsetWidth; $('hurtFx').classList.add('on'); break;
+    case 'castleHurt': $('castleBarWrap').classList.add('hit'); setTimeout(() => $('castleBarWrap').classList.remove('hit'), 150); break;
+    case 'heroDown': tip('Your knight fell! Back in 4 seconds…'); break;
+    case 'storm': snd('storm'); break; case 'charge': snd('charge'); break; case 'slam': snd('slam'); break; case 'cry': snd('cry'); banner('📯', 'WAR CRY!', '+50% damage for you and your army', true); break;
+    case 'combo': snd('combo'); comboPop(d.n); break;
+    case 'hlevel': snd('big'); banner('⭐', 'HERO LEVEL ' + d.lvl + '!', '+1 skill point. Open 🎒 Hero to spend it'); break;
+    case 'loot': { const R0 = RARITY[d.it.r]; snd('loot'); toast(`<span style="color:${R0.col}">◆ ${R0.name}</span> ${d.it.name}`, d.it.r < 3, R0.col); if (d.it.r >= 3) banner(SLOTS.find(s => s.id === d.it.slot).icon, R0.name.toUpperCase() + ' LOOT!', d.it.name, true); break; }
+    case 'equip': toast('⬆ Equipped ' + d.it.name, true); break;
+    case 'defeat': snd('lose'); onDefeat(); break;
+    case 'victory': banner('👑', 'THE CARROT KING IS DEFEATED!', 'The kingdom is saved! +300 💎'); setTimeout(() => showScreen('sVictory'), 3200); break;
+    case 'finished': banner('🏆', 'KINGDOM 100% COMPLETE!', 'You are a legendary ruler!'); break;
   }
 }
-let raidAng = null;
+function comboPop(n) { const el = $('comboBig'); el.textContent = n + ' COMBO!'; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 
 /* ---------------- HUD ---------------- */
 let hudT = 0, miniT = 0, lastCoins = -1;
 function padInfo(p) {
-  const l = p.l, max = l >= L.padMax(p);
-  const nx = Object.assign({}, p, { l: l + 1 });
+  const l = p.l, max = l >= L.padMax(p), nx = Object.assign({}, p, { l: l + 1 });
+  const peek = (fn) => { const s = p.l; p.l = l + 1; const r = fn(); p.l = s; return r; };
   switch (p.kind) {
-    case 'tower': { const T = TT[p.tt]; const a = l ? L.towerStats(p) : null, b = L.towerStats(nx);
-      return { icon: T.icon, title: T.name, lvl: l ? 'Level ' + l + ' / 10' : 'Not built', eff: max ? 'Fully upgraded!' : l ? `Damage ${a.dmg.toFixed(0)} → ${b.dmg.toFixed(0)}` : `Build it! Damage ${b.dmg.toFixed(0)}, range ${b.range.toFixed(0)}${T.air ? '' : ' (ground only)'}` }; }
+    case 'tower': { const T = TT[p.tt], a = l ? L.towerStats(p) : null, b = L.towerStats(nx); return { icon: T.icon, title: T.name, lvl: l ? 'Level ' + l + ' / 10' : 'Not built', eff: max ? 'Fully upgraded!' : l ? `Damage ${fmt(a.dmg)} → ${fmt(b.dmg)}` : `Build it! Damage ${fmt(b.dmg)}, range ${b.range.toFixed(0)}${T.air ? '' : ' (ground only)'}` }; }
     case 'mine': return { icon: '⛏️', title: 'Gold Mine', lvl: l ? 'Level ' + l + ' / 10' : 'Not built', eff: max ? 'Fully upgraded!' : `Income ${L.mineRate(p).toFixed(1)}/s → ${L.mineRate(nx).toFixed(1)}/s` };
-    case 'armory': { const W = L.weapon(); const nt = Math.min(7, Math.floor((l + 1) / 5)); return { icon: W.icon, title: 'Armory · ' + W.name, lvl: 'Level ' + (l + 1) + ' / 40', eff: max ? 'Ultimate weapon!' : nt !== W.tier ? `Unlocks: ${WEAP[nt].name}! ${WEAP[nt].icon}` : `Weapon damage +30%` }; }
-    case 'barracks': { const A = L.armyInfo(); const saved = p.l; p.l = l + 1; const B = L.armyInfo(); p.l = saved; return { icon: '⚔️', title: 'Barracks', lvl: l ? 'Level ' + l + ' / 30' : 'Not built', eff: max ? 'Mighty army!' : A.count ? (B.tier !== A.tier ? `Upgrade army to ${ST[B.tier].name}!` : `Army ${A.count} → ${B.count} ${ST[B.tier].name}`) : `Recruit ${B.count} ${ST[B.tier].name} to ride with you` }; }
+    case 'armory': { const W = L.weapon(), nt = Math.min(7, Math.floor((l + 1) / 5)); return { icon: W.icon, title: 'Armory · ' + W.name, lvl: 'Level ' + (l + 1) + ' / 40', eff: max ? 'Ultimate weapon!' : nt !== W.tier ? `Unlocks: ${WEAP[nt].name}! ${WEAP[nt].icon}` : 'Weapon damage +30%' }; }
+    case 'barracks': { const A = L.armyInfo(), B = peek(L.armyInfo); return { icon: '⚔️', title: 'Barracks', lvl: l ? 'Level ' + l + ' / 30' : 'Not built', eff: max ? 'Mighty army!' : A.count ? (B.tier !== A.tier ? `Upgrade army to ${ST[B.tier].name}!` : `Army ${A.count} → ${B.count} ${ST[B.tier].name}`) : `Recruit ${B.count} ${ST[B.tier].name} to ride with you` }; }
     case 'stable': return { icon: '🐎', title: 'Royal Stable', lvl: 'Level ' + l + ' / 10', eff: max ? 'Golden Unicorn!' : '+7% speed, bigger coin magnet' + ([3, 6, 9].includes(l) ? ', NEW HORSE!' : '') };
-    case 'smith': { const a = L.heroStats(); const saved = p.l; p.l = l + 1; const b = L.heroStats(); p.l = saved; return { icon: '🛡️', title: 'Blacksmith', lvl: 'Level ' + l + ' / 15', eff: max ? 'Legendary armor!' : `Knight health ${a.maxhp} → ${b.maxhp}` }; }
-    case 'castle': { const a = L.castleStats(); const saved = p.l; p.l = l + 1; const b = L.castleStats(); p.l = saved; return { icon: '🏰', title: 'Castle Walls', lvl: 'Level ' + l + ' / 10', eff: max ? 'Unbreakable fortress!' : `Castle health ${a.maxhp} → ${b.maxhp}, stronger castle archers` }; }
-    case 'shrine': { const a = L.stormStats(); const saved = p.l; p.l = l + 1; const b = L.stormStats(); p.l = saved; return { icon: '⚡', title: 'Storm Shrine', lvl: 'Level ' + l + ' / 10', eff: max ? 'Storm mastered!' : `Storm: ${a.n} → ${b.n} strikes, cooldown ${b.cd.toFixed(0)}s` }; }
-    case 'expand': return { icon: '🚩', title: 'Expand to ' + BIOMES[p.ring + 1].name, lvl: 'Land ' + (p.ring + 1) + ' / 8', eff: 'New land with towers, mines, chests and tougher carrots' };
+    case 'smith': { const a = L.heroStats(), b = peek(L.heroStats); return { icon: '🛡️', title: 'Blacksmith', lvl: 'Level ' + l + ' / 15', eff: max ? 'Legendary armor!' : `Knight health ${a.maxhp} → ${b.maxhp}` }; }
+    case 'castle': { const a = L.castleStats(), b = peek(L.castleStats); return { icon: '🏰', title: 'Castle Walls', lvl: 'Level ' + l + ' / 10', eff: max ? 'Unbreakable fortress!' : `Castle health ${fmt(a.maxhp)} → ${fmt(b.maxhp)}` }; }
+    case 'shrine': { const a = L.stormStats(), b = peek(L.stormStats); return { icon: '⚡', title: 'Storm Shrine', lvl: 'Level ' + l + ' / 10', eff: max ? 'Storm mastered!' : `Storm: ${a.n} → ${b.n} strikes, cooldown ${b.cd.toFixed(0)}s` }; }
+    case 'expand': return { icon: '🚩', title: 'Expand to ' + BIOMES[p.ring + 1].name, lvl: 'Land ' + (p.ring + 1) + ' / 8', eff: 'New land with towers, mines, chests and a new boss' };
     case 'king': return { icon: '👑', title: "Carrot King's Throne", lvl: 'Final battle', eff: 'Stand here to summon the Carrot King!' };
   }
 }
+const ABK = ['charge', 'slam', 'cry', 'storm'];
 function updateHUD(dt) {
   hudT -= dt; tickBanner(dt); tickFloats(dt);
   if (tipT > 0) { tipT -= dt; if (tipT <= 0) $('tip').classList.remove('show'); }
-  coinAggT += dt; if (coinAggT > 0.35) { coinAggT = 0; if (coinAgg > 0 && !G.hero.dead) { floatText(G.hero.x, 6.5, G.hero.z, '+' + R.fmt(coinAgg), 'gold'); coinAgg = 0; } }
+  coinAggT += dt; if (coinAggT > 0.35) { coinAggT = 0; if (coinAgg > 0 && !G.hero.dead) { floatText(G.hero.x, 7.5, G.hero.z, '+' + fmt(coinAgg), 'gold'); coinAgg = 0; } }
+  // abilities every frame for smooth sweep
+  for (const k of ABK) { const cd = Math.max(0, L.abilityCd(k)), mx = L.abilityMax(k), el = $('ab_' + k); el.style.setProperty('--p', (cd / mx * 360) + 'deg'); el.classList.toggle('ready', cd <= 0); el.querySelector('i').textContent = cd > 0 ? Math.ceil(cd) : ''; }
+  // combo
+  const cb = $('combo'); if (G.combo.n >= 3) { cb.classList.add('show'); $('comboN').textContent = 'x' + G.combo.n; $('comboBar').style.width = (G.combo.t / 2.6 * 100) + '%'; $('comboMul').textContent = '+' + Math.round((L.comboCoinMul() - 1) * 100) + '% coins'; } else cb.classList.remove('show');
   if (hudT > 0) return; hudT = 0.1;
   const S = G.S;
-  const c = Math.floor(S.coins); if (c !== lastCoins) { if (c > lastCoins && lastCoins >= 0) { const el = $('coinPill'); el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); } lastCoins = c; $('coinTxt').textContent = R.fmt(c); }
-  $('gemTxt').textContent = R.fmt(S.gems);
-  $('incTxt').textContent = G.income > 0 ? '+' + G.income.toFixed(G.income < 10 ? 1 : 0) + '/s' : '';
-  const P = L.progress(); $('progFill').style.width = (P * 100) + '%'; $('progTxt').textContent = BIOMES[S.ring].name + ' · Kingdom ' + (P * 100).toFixed(1) + '%';
-  const cs = L.castleStats(), cf = Math.max(0, G.castle.hp / cs.maxhp); $('castleFill').style.width = (cf * 100) + '%'; $('castleFill').className = cf > 0.5 ? '' : cf > 0.25 ? 'mid' : 'low';
-  $('castleTxt').textContent = '🏰 ' + Math.ceil(G.castle.hp) + ' / ' + cs.maxhp;
-  const st = L.stormStats(); $('stormCd').style.height = (Math.max(0, G.stormCd) / st.cd * 100) + '%'; $('stormBtn').classList.toggle('ready', G.stormCd <= 0);
-  if (!G.raid && G.raidT < 20) $('raidWarn').textContent = '🌙 Night raid in ' + Math.ceil(G.raidT) + 's!';
+  const c = Math.floor(S.coins); if (c !== lastCoins) { if (c > lastCoins && lastCoins >= 0) { const el = $('coinPill'); el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); } lastCoins = c; $('coinTxt').textContent = fmt(c); }
+  $('gemTxt').textContent = fmt(S.gems); $('incTxt').textContent = G.income > 0 ? '+' + G.income.toFixed(G.income < 10 ? 1 : 0) + '/s' : '';
+  $('hLvl').textContent = S.hlvl; $('avatar').style.setProperty('--p', (S.xp / SY.xpNeed(S.hlvl) * 360) + 'deg'); $('spDot').classList.toggle('hidden', S.sp <= 0);
+  const P = L.progress(); $('progFill').style.width = (P * 100) + '%'; $('progTxt').textContent = BIOMES[S.ring].name + ' · ' + (P * 100).toFixed(1) + '%';
+  const cs = L.castleStats(), cf = Math.max(0, G.castle.hp / cs.maxhp); $('castleFill').style.width = (cf * 100) + '%'; $('castleFill').className = cf > 0.5 ? '' : cf > 0.25 ? 'mid' : 'low'; $('castleTxt').textContent = '🏰 ' + fmt(G.castle.hp) + ' / ' + fmt(cs.maxhp);
+  const night = ENV.night > 0.5; $('todIc').textContent = G.raid ? '⚔️' : night ? '🌙' : '☀️';
+  $('todTxt').textContent = G.raid ? 'RAID!' : 'Raid in ' + Math.ceil(G.raidT / 60) + 'm';
+  $('weatherIc').textContent = { clear: '', rain: '🌧️', storm: '⛈️', snow: '❄️', fog: '🌫️' }[ENV.weather] || '';
+  if (!G.raid && G.raidT < 20) $('raidWarn').textContent = '🌙 Night raid in ' + Math.ceil(G.raidT) + 's!'; else if (G.raid) $('raidWarn').textContent = '⚔ NIGHT RAID! Defend the castle!';
+  $('dailyDot').classList.toggle('hidden', SY.dailyState().claimed); $('spinDot').classList.toggle('hidden', !SY.spinAvailable());
   // quests
-  const qs = S.quests.map(q => { const pr = L.questProgress(q); return `<div class="q"><div class="qt">${q.txt}</div><div class="qb"><i style="width:${pr / q.n * 100}%"></i></div><div class="qr">${R.fmt(pr)}/${R.fmt(q.n)} · ${R.fmt(q.coins)}🪙 ${q.gems}💎</div></div>`; }).join('');
+  const qs = S.quests.map(q => { const pr = L.questProgress(q); return `<div class="q"><div class="qt">${q.txt}</div><div class="qb"><i style="width:${pr / q.n * 100}%"></i></div><div class="qr">${fmt(pr)}/${fmt(q.n)} · ${fmt(q.coins)}🪙 ${q.gems}💎</div></div>`; }).join('');
   if ($('quests').dataset.h !== qs) { $('quests').innerHTML = qs; $('quests').dataset.h = qs; }
   // pad card
   const p = G.curPad;
   if (p) { const I = padInfo(p), max = p.l >= L.padMax(p), cost = L.padCost(p);
     $('padCard').classList.remove('hidden'); $('pcIcon').textContent = I.icon; $('pcTitle').textContent = I.title; $('pcLvl').textContent = I.lvl; $('pcEff').textContent = I.eff;
-    $('pcFill').style.width = max ? '100%' : (p.paid / Math.max(1, cost) * 100) + '%';
-    $('pcCost').textContent = max ? 'MAX' : p.kind === 'king' ? 'FREE' : (R.fmt(p.paid) + ' / ' + R.fmt(cost) + ' 🪙');
+    $('pcFill').style.width = max ? '100%' : (p.paid / Math.max(1, cost) * 100) + '%'; $('pcCost').textContent = max ? 'MAX' : p.kind === 'king' ? 'FREE' : (fmt(p.paid) + ' / ' + fmt(cost) + ' 🪙');
     $('pcHint').textContent = max ? '' : (S.coins < 1 && p.paid < cost && cost > 0) ? 'Need more coins! Smash carrots 🥕' : 'Paying…';
   } else $('padCard').classList.add('hidden');
-  // minimap
   miniT -= 0.1; if (miniT <= 0) { miniT = 0.3; drawMini(); }
 }
 function drawMini() {
   const cv = $('mini'), g = cv.getContext('2d'), W = cv.width, R0 = RINGS[G.S.ring] + 6, sc = W / 2 / R0;
-  g.clearRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.clip();
-  g.fillStyle = '#0d1424'; g.fillRect(0, 0, W, W);
+  g.clearRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.clip(); g.fillStyle = '#0d1424'; g.fillRect(0, 0, W, W);
   for (let k = G.S.ring; k >= 1; k--) { g.fillStyle = '#' + BIOMES[k].c1.toString(16).padStart(6, '0'); g.beginPath(); g.arc(W / 2, W / 2, RINGS[k] * sc, 0, 7); g.fill(); }
   const P = (x, z) => [W / 2 + x * sc, W / 2 + z * sc];
   g.fillStyle = '#ddd'; g.beginPath(); g.arc(W / 2, W / 2, 9 * sc + 1, 0, 7); g.fill();
   for (const p of G.pads) { if (!L.padVisible(p) || p.l >= L.padMax(p)) continue; const [x, y] = P(p.dx, p.dz); g.fillStyle = G.S.coins >= L.padCost(p) - p.paid ? '#ffd23a' : 'rgba(255,255,255,.6)'; g.fillRect(x - 2, y - 2, 4, 4); }
   for (const c of G.chests) { const [x, y] = P(c.x, c.z); g.fillStyle = '#ffb02a'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+  for (const l of G.loot) { const [x, y] = P(l.x, l.z); g.fillStyle = RARITY[l.it.r].col; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
   g.fillStyle = '#ff4a3a'; for (const e of G.enemies) { const [x, y] = P(e.x, e.z); g.fillRect(x - 1.5, y - 1.5, e.T.boss ? 6 : 3, e.T.boss ? 6 : 3); }
   const [hx, hy] = P(G.hero.x, G.hero.z); g.fillStyle = '#4ad0ff'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(hx, hy, 4.5, 0, 7); g.fill(); g.stroke();
   g.restore(); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 3; g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.stroke();
 }
+function edgeArrow(el, wx, wz, on, inset) {
+  if (!on) { el.style.display = 'none'; return; }
+  const s = R.toScreen(wx, 0, wz), W = innerWidth, H = innerHeight;
+  if (s.x > 40 && s.x < W - 40 && s.y > 110 && s.y < H - 60) { el.style.display = 'none'; return; }
+  const cx = W / 2, cy = H / 2, a = Math.atan2(s.y - cy, s.x - cx), k = Math.min((W / 2 - 44) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - inset) / Math.abs(Math.sin(a) || 1e-6));
+  el.style.display = 'block'; el.style.transform = `translate(${cx + Math.cos(a) * k}px,${cy + Math.sin(a) * k}px) translate(-50%,-50%) rotate(${a}rad)`;
+}
 function updateEdgeArrows() {
-  // guide arrow at screen edge when target is off-screen
-  const gp = G.guide && G.guide.pad, el = $('guideEdge');
-  if (mode === 'play' && gp && G.S.coins >= G.guide.cost * 0.999 && G.curPad !== gp) {
-    const s = R.toScreen(gp.dx, 0, gp.dz), W = innerWidth, H = innerHeight, m = 46;
-    if (s.x < 0 || s.x > W || s.y < 90 || s.y > H - 40) { const cx = W / 2, cy = H / 2, a = Math.atan2(s.y - cy, s.x - cx); const k = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m - 40) / Math.abs(Math.sin(a) || 1e-6));
-      el.style.display = 'block'; el.style.transform = `translate(${cx + Math.cos(a) * k}px,${cy + Math.sin(a) * k}px) translate(-50%,-50%) rotate(${a}rad)`; }
-    else el.style.display = 'none';
-  } else el.style.display = 'none';
-  const ra = $('raidArrow');
-  if (raidAng !== null && mode === 'play') { const W = innerWidth, H = innerHeight; const s = R.toScreen(Math.cos(raidAng) * 120, 0, Math.sin(raidAng) * 120), cx = W / 2, cy = H / 2, a = Math.atan2(s.y - cy, s.x - cx), k = Math.min((W / 2 - 40) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - 120) / Math.abs(Math.sin(a) || 1e-6));
-    ra.style.display = 'block'; ra.style.transform = `translate(${cx + Math.cos(a) * k}px,${cy + Math.sin(a) * k}px) translate(-50%,-50%) rotate(${a}rad)`; } else ra.style.display = 'none';
+  const gp = G.guide && G.guide.pad; edgeArrow($('guideEdge'), gp ? gp.dx : 0, gp ? gp.dz : 0, mode === 'play' && gp && G.S.coins >= G.guide.cost * 0.999 && G.curPad !== gp, 90);
+  edgeArrow($('raidArrow'), raidAng !== null ? Math.cos(raidAng) * 120 : 0, raidAng !== null ? Math.sin(raidAng) * 120 : 0, raidAng !== null && mode === 'play', 140);
 }
 
 /* ---------------- screens ---------------- */
-const SCREENS = ['sTitle', 'sMenu', 'sShop', 'sCode', 'sDefeat', 'sVictory', 'sHelp', 'sNew', 'sStats'];
-let screenStack = [];
-function showScreen(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); $('hud').classList.toggle('hidden', id === 'sTitle' || mode === 'title'); if (id && id !== 'sTitle' && mode === 'play') mode = 'paused'; refreshScreens(); }
-function closeScreens() { for (const s of SCREENS) $(s).classList.add('hidden'); $('hud').classList.remove('hidden'); mode = 'play'; }
-function refreshScreens() {
-  document.querySelectorAll('.gemTxt').forEach(e => e.textContent = R.fmt(G.S.gems));
-  $('soundBtn').textContent = G.S.muted ? '🔇 Sound: off' : '🔊 Sound: on';
-  const sv = loadSave(); $('continueBtn').classList.toggle('hidden', !sv);
-  if (sv) $('continueSub').textContent = `${BIOMES[sv.ring || 1].name} · ${fmtTime(sv.time || 0)} played`;
+const SCREENS = ['sTitle', 'sMenu', 'sShop', 'sDefeat', 'sVictory', 'sHelp', 'sNew', 'sHero', 'sDaily', 'sSpin', 'sSettings', 'sOffline', 'sItem'];
+let backTo = null;
+function showScreen(id, back) {
+  for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
+  $('hud').classList.toggle('hidden', mode === 'title' || mode === 'boot');
+  if (id && id !== 'sTitle' && mode === 'play') mode = 'paused';
+  backTo = back || (mode === 'title' ? 'sTitle' : 'sMenu');
+  refreshScreens();
 }
-function fmtTime(s) { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : `${m}m ${s % 60}s`; }
-function renderShop() {
-  $('shopList').innerHTML = '';
-  for (const P of PERKS) {
-    const l = L.perk(P.id), max = l >= P.max, c = perkCost(l);
-    const d = document.createElement('div'); d.className = 'perk';
-    d.innerHTML = `<div class="pi">${P.icon}</div><div class="pinf"><b>${P.name}</b> <span class="pl">${l}/${P.max}</span><div class="pd">${P.desc}</div><div class="pbar"><i style="width:${l / P.max * 100}%"></i></div></div>`;
-    const b = document.createElement('button'); b.textContent = max ? 'MAX' : '💎 ' + R.fmt(c); b.disabled = max || G.S.gems < c;
-    b.onclick = () => { if (L.buyPerk(P.id)) { snd('level'); renderShop(); refreshScreens(); } };
-    d.appendChild(b); $('shopList').appendChild(d);
+function closeScreens() { for (const s of SCREENS) $(s).classList.add('hidden'); $('hud').classList.remove('hidden'); mode = 'play'; }
+function goBack() { if (backTo === 'play') closeScreens(); else showScreen(backTo); }
+function refreshScreens() {
+  document.querySelectorAll('.gemTxt').forEach(e => e.textContent = fmt(G.S.gems)); document.querySelectorAll('.coinTxt2').forEach(e => e.textContent = fmt(G.S.coins));
+  const sv = loadSave(); $('continueBtn').classList.toggle('hidden', !sv); $('newBtn').className = sv ? 'btn grey' : 'btn green playBtn'; $('newBtn').textContent = sv ? '✨ New Kingdom' : '▶ PLAY'; if (sv) $('continueSub').textContent = `${BIOMES[sv.ring || 1].name} · Hero Lv ${sv.hlvl || 1} · ${fmtTime(sv.time || 0)}`;
+  $('tDaily').classList.toggle('glow', !SY.dailyState().claimed); $('tSpin').classList.toggle('glow', SY.spinAvailable());
+  $('tLvl').textContent = 'Lv ' + G.S.hlvl; $('tPower').textContent = '⚔ ' + fmt(SY.gearPower() + G.S.hlvl * 10);
+}
+const fmtTime = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : `${m}m ${s % 60}s`; };
+
+/* ---- hero screen: gear / skills / stats ---- */
+let heroTab = 'gear';
+function renderHero() {
+  document.querySelectorAll('#sHero .tab').forEach(b => b.classList.toggle('on', b.dataset.t === heroTab));
+  const S = G.S, B = G.B, box = $('heroBody');
+  if (heroTab === 'gear') {
+    let h = `<div class="slots">` + SLOTS.map(sl => { const it = S.inv.find(x => x.id === S.eq[sl.id]); return `<div class="slot" data-id="${it ? it.id : ''}" style="${it ? 'border-color:' + RARITY[it.r].col : ''}"><div class="si">${sl.icon}</div><div class="sn">${it ? it.name : sl.name}</div></div>`; }).join('') + `</div>`;
+    h += `<div class="invHead"><b>Bag ${S.inv.length}/60</b><button class="mini" id="salvJunk">♻ Salvage common/uncommon</button></div><div class="inv">`;
+    h += S.inv.slice().sort((a, b) => b.r - a.r || SY.itemScore(b) - SY.itemScore(a)).map(it => `<div class="it ${S.eq[it.slot] === it.id ? 'eq' : ''}" data-id="${it.id}" style="border-color:${RARITY[it.r].col};background:linear-gradient(180deg,${RARITY[it.r].col}33,rgba(0,0,0,.3))"><span>${SLOTS.find(s => s.id === it.slot).icon}</span><small>${RARITY[it.r].name[0]}</small></div>`).join('') + `</div>`;
+    if (!S.inv.length) h += `<div class="sub">Loot drops from carrots, bosses and chests. Rarer items glow with a light beam.</div>`;
+    box.innerHTML = h;
+    box.querySelectorAll('[data-id]').forEach(el => el.onclick = () => { if (el.dataset.id) showItem(el.dataset.id); });
+    const sj = $('salvJunk'); if (sj) sj.onclick = () => { const r = SY.salvageJunk(); toast(`♻ Salvaged ${r.n} items for ${fmt(r.v)} coins`); renderHero(); };
+  } else if (heroTab === 'skills') {
+    let h = `<div class="spLine">Skill points: <b>${S.sp}</b> &nbsp;·&nbsp; Hero level ${S.hlvl}<button class="mini" id="skReset">Reset</button></div><div class="trees">`;
+    for (const tree of ['Ranger', 'Warrior', 'Lord']) { h += `<div class="tree"><h4>${tree} <small>${SY.treePoints(tree)}</small></h4>`; for (const sk of SKILLS.filter(s => s.tree === tree)) { const r = SY.skillRank(sk.id), can = SY.canLearn(sk), lock = sk.req && SY.treePoints(tree) < sk.req; h += `<button class="skill ${can ? 'can' : ''} ${lock ? 'lock' : ''} ${r >= sk.max ? 'max' : ''}" data-s="${sk.id}"><span class="ski">${lock ? '🔒' : sk.icon}</span><b>${sk.name}</b><small>${sk.desc}</small><em>${r}/${sk.max}</em></button>`; } h += `</div>`; }
+    box.innerHTML = h + `</div>`;
+    box.querySelectorAll('[data-s]').forEach(el => el.onclick = () => { if (SY.learn(el.dataset.s)) { snd('level'); renderHero(); } });
+    $('skReset').onclick = () => { SY.resetSkills(); renderHero(); };
+  } else {
+    const W = L.weapon(), hs = L.heroStats(), A = L.armyInfo();
+    const rows = [['Weapon', W.name + ' +' + W.sub], ['Damage', fmt(W.dmg)], ['Fire rate', W.rate.toFixed(1) + '/s'], ['Crit', B.crit.toFixed(0) + '% · x' + (1 + B.critD / 100).toFixed(1)], ['Health', fmt(hs.maxhp)], ['Speed', hs.spd.toFixed(1)], ['Magnet', hs.mag.toFixed(0)], ['Army', A.count ? A.count + ' ' + ST[A.tier].name : 'None'],
+      ['Coin bonus', '+' + (B.coin || 0).toFixed(0) + '%'], ['Tower bonus', '+' + (B.tdmg || 0).toFixed(0) + '%'], ['Loot luck', '+' + (B.luck || 0).toFixed(0) + '%'], ['Cooldowns', '-' + (B.cdr || 0).toFixed(0) + '%'],
+      ['Carrots smashed', S.st.kills.toLocaleString('en')], ['Best combo', S.st.bestCombo], ['Bosses', S.st.bosses], ['Raids survived', S.st.raids], ['Chests', S.st.chests], ['Loot found', S.st.loot || 0], ['Play time', fmtTime(S.time)], ['Kingdom', (L.progress() * 100).toFixed(1) + '%']];
+    box.innerHTML = `<div class="statsGrid">${rows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('')}</div>`;
   }
 }
-function renderStats() {
-  const S = G.S, st = S.st;
-  $('statsGrid').innerHTML = [['Play time', fmtTime(S.time)], ['Kingdom', (L.progress() * 100).toFixed(1) + '%'], ['Lands', S.ring + ' / 8'], ['Carrots smashed', st.kills.toLocaleString('en')],
-    ['Upgrades', st.upgrades], ['Raids survived', st.raids], ['Bosses', st.bosses], ['Chests', st.chests], ['Weapon', L.weapon().name], ['Army', L.armyInfo().count + ' ' + (L.armyInfo().count ? ST[L.armyInfo().tier].name : '')],
-    ['Coins earned', R.fmt(st.coinsEarned)], ['Carrot King', S.kingBeaten ? 'Defeated 👑' : 'Alive']].map(a => `<div><span>${a[0]}</span><b>${a[1]}</b></div>`).join('');
+function showItem(id) {
+  const it = G.S.inv.find(x => x.id === id); if (!it) return; const R0 = RARITY[it.r], eq = G.S.eq[it.slot] === it.id, cur = G.S.inv.find(x => x.id === G.S.eq[it.slot]);
+  $('itemBody').innerHTML = `<div class="itemCard" style="border-color:${R0.col}"><div class="big">${SLOTS.find(s => s.id === it.slot).icon}</div><div style="color:${R0.col};font-weight:900">${R0.name} · Item level ${it.lvl}</div><h3>${it.name}</h3>${Object.keys(it.st).map(k => `<div class="afx">+${it.st[k]}% ${AFFIX[k].name}</div>`).join('')}${cur && !eq ? `<div class="cmp">Score ${SY.itemScore(it).toFixed(1)} vs equipped ${SY.itemScore(cur).toFixed(1)}</div>` : ''}</div>`;
+  $('itEquip').classList.toggle('hidden', eq); $('itEquip').onclick = () => { SY.equip(id); snd('level'); showScreen('sHero', backTo === 'sHero' ? 'play' : backTo); renderHero(); };
+  $('itSalv').textContent = '♻ Salvage (+' + fmt(SY.salvageValue(it)) + ')'; $('itSalv').onclick = () => { SY.salvage(id); showScreen('sHero', 'play'); renderHero(); };
+  $('itBack').onclick = () => { showScreen('sHero', 'play'); renderHero(); };
+  showScreen('sItem', 'sHero');
+}
+/* ---- shop ---- */
+let shopTab = 'deals';
+function renderShop() {
+  document.querySelectorAll('#sShop .tab').forEach(b => b.classList.toggle('on', b.dataset.t === shopTab));
+  const ms = SY.shopDealsReset(), hh = Math.floor(ms / 3600000), mm = Math.floor(ms % 3600000 / 60000);
+  $('dealTimer').textContent = shopTab === 'deals' ? `Limited deals refresh in ${hh}h ${mm}m` : shopTab === 'coins' ? 'Coin packs grow with your kingdom' : '';
+  $('shopList').innerHTML = SHOP.filter(i => i.tab === shopTab).map(i => {
+    const owned = i.once && G.S.shop[i.id], used = i.timed && G.S.shop[i.id] === Math.floor(Date.now() / (6 * 3600 * 1000));
+    const est = i.coinMin ? ` (≈${fmt(L.earnRate() * 60 * i.coinMin)} 🪙)` : '';
+    const btn = owned ? 'OWNED' : used ? 'BOUGHT' : i.gemCost ? '💎 ' + fmt(i.gemCost) : `<s>${i.price}</s> FREE`;
+    return `<div class="sitem ${i.tag ? 'tagged' : ''}">${i.tag ? `<div class="tag">${i.tag}</div>` : ''}<div class="sic">${i.icon}</div><div class="sinf"><b>${i.name}</b><small>${i.desc}${est}</small></div><button data-b="${i.id}" ${owned || used ? 'disabled' : ''}>${btn}</button></div>`;
+  }).join('');
+  $('shopList').querySelectorAll('[data-b]').forEach(b => b.onclick = () => { const r = SY.shopBuy(b.dataset.b); if (r && r.ok) { snd('big'); toast('🛒 ' + r.msg); } else if (r) toast('⚠ ' + r.msg); renderShop(); refreshScreens(); });
+}
+/* ---- daily ---- */
+function renderDaily() {
+  const st = SY.dailyState();
+  $('dailyGrid').innerHTML = DAILY.map((d, i) => { const got = i < st.day || (st.claimed && i === st.day), cur = i === st.day && !st.claimed;
+    const txt = d.coins ? fmt(L.earnRate() * 60 * d.coins) + ' 🪙' : d.gems ? d.gems + ' 💎' + (d.item ? '<br>+ Epic gear' : '') : d.spins + ' spins';
+    return `<div class="day ${got ? 'got' : ''} ${cur ? 'cur' : ''} ${i === 6 ? 'd7' : ''}"><b>Day ${i + 1}</b><div>${i === 6 ? '👑' : d.gems ? '💎' : d.spins ? '🎡' : '🪙'}</div><small>${txt}</small>${got ? '<em>✓</em>' : ''}</div>`; }).join('');
+  $('claimDaily').disabled = st.claimed; $('claimDaily').textContent = st.claimed ? 'Come back tomorrow!' : 'Claim Day ' + (st.day + 1);
+}
+/* ---- spin wheel ---- */
+let wheelAng = 0, spinning = false;
+function drawWheel() {
+  const cv = $('wheel'), g = cv.getContext('2d'), S = cv.width, r = S / 2 - 6, n = SPIN.length; g.clearRect(0, 0, S, S);
+  g.save(); g.translate(S / 2, S / 2); g.rotate(wheelAng);
+  SPIN.forEach((s, i) => { const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, a0, a1); g.closePath(); g.fillStyle = s.col; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
+    g.save(); g.rotate((a0 + a1) / 2); g.fillStyle = '#1a1020'; g.font = '900 15px system-ui'; g.textAlign = 'right'; g.fillText(s.label, r - 12, 5); g.restore(); });
+  g.restore(); g.beginPath(); g.arc(S / 2, S / 2, 22, 0, 7); g.fillStyle = '#fff'; g.fill(); g.font = '20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🥕', S / 2, S / 2 + 1);
+}
+function renderSpin() { drawWheel(); const today = SY.spinAvailable(); $('spinInfo').textContent = `Tokens: ${G.S.spin.tokens} · ${G.S.spin.lastFree !== dayKeyNow() ? 'Free spin ready!' : 'Free spin used today'}`; $('spinBtn').disabled = !today || spinning; }
+const dayKeyNow = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+function doSpinAnim() {
+  if (spinning) return; const r = SY.doSpin(); if (!r) return; spinning = true; renderSpin();
+  const n = SPIN.length, target = -Math.PI / 2 - (r.idx + 0.5) / n * Math.PI * 2, start = wheelAng, end = target - Math.PI * 2 * 6 - ((start - target) % (Math.PI * 2));
+  const t0 = performance.now(), D = 3800; let lastSeg = -1;
+  const step = now => { const f = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - f, 4); wheelAng = start + (end - start) * e; drawWheel(); const seg = Math.floor(((-wheelAng - Math.PI / 2) % (Math.PI * 2) + Math.PI * 4) % (Math.PI * 2) / (Math.PI * 2) * n); if (seg !== lastSeg) { lastSeg = seg; snd('tick'); }
+    if (f < 1) requestAnimationFrame(step); else { spinning = false; snd('big'); $('spinInfo').textContent = '🎉 You won: ' + r.got; setTimeout(renderSpin, 1600); refreshScreens(); } };
+  requestAnimationFrame(step);
+}
+/* ---- settings ---- */
+function renderSettings() {
+  document.querySelectorAll('[data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === SET.quality));
+  $('volMusic').value = SET.music * 100; $('volSfx').value = SET.sfx * 100; $('tAim').checked = SET.manualAim; $('tEquip').checked = SET.autoEquip; $('tIntro').checked = SET.intro;
+  $('codeMsg').textContent = '';
 }
 function onDefeat() {
   mode = 'over'; const sv = loadSave();
-  $('defeatSub').textContent = sv ? `Your last checkpoint was saved in ${BIOMES[sv.ring || 1].name} at ${fmtTime(sv.time || 0)} of play time.` : 'No checkpoint yet. You will start a new kingdom.';
+  $('defeatSub').textContent = sv ? `Your last checkpoint: ${BIOMES[sv.ring || 1].name}, hero level ${sv.hlvl || 1}, ${fmtTime(sv.time || 0)} played.` : 'No checkpoint yet. You will start a new kingdom.';
   setTimeout(() => showScreen('sDefeat'), 1200);
 }
 function startFrom(save) {
-  L.initGame(save); R.rebuildAll(); lastCoins = -1; raidAng = null; $('raidWarn').classList.remove('show');
-  mode = 'play'; closeScreens(); saveAge = 0;
-  if (!save) checkpoint(false);
+  L.initGame(save); Object.assign(G.S.set, { manualAim: SET.manualAim, autoEquip: SET.autoEquip }); R.rebuildAll();
+  lastCoins = -1; raidAng = null; $('raidWarn').classList.remove('show'); setMood('calm');
+  mode = 'play'; closeScreens(); saveAge = 0; if (!save) checkpoint(false);
+  const off = SY.offlineEarnings();
+  if (off) { $('offTxt').textContent = `You were away for ${fmtTime(off.secs)}. Your gold mines earned:`; $('offCoins').textContent = fmt(off.coins) + ' 🪙'; offlineAmt = off.coins; showScreen('sOffline', 'play'); }
+  aimZone(); refreshScreens();
 }
+let offlineAmt = 0;
+function aimZone() { $('aimHint').classList.toggle('hidden', !SET.manualAim); }
 
 function bind() {
   const on = (id, f) => $(id).addEventListener('click', e => { initAudio(); f(e); });
   on('continueBtn', () => startFrom(loadSave()));
-  on('newBtn', () => { if (loadSave()) showScreen('sNew'); else startFrom(null); });
+  on('newBtn', () => { if (loadSave()) showScreen('sNew', 'sTitle'); else startFrom(null); });
   on('newYes', () => startFrom(null)); on('newNo', () => showScreen('sTitle'));
-  on('titleHelp', () => { screenStack = ['sTitle']; showScreen('sHelp'); });
-  on('helpBack', () => showScreen(screenStack.pop() || 'sMenu'));
-  on('menuBtn', () => showScreen('sMenu'));
-  on('resumeBtn', closeScreens);
-  on('saveBtn', () => { if (safeToSave()) checkpoint(true); else toast('⚠ Can\'t save during a raid or when the castle is badly damaged'); });
-  on('menuSave', () => { if (safeToSave()) { checkpoint(true); } else toast('⚠ Can\'t save during a raid or when the castle is badly damaged'); });
-  on('menuShop', () => { renderShop(); showScreen('sShop'); }); on('shopBack', () => showScreen('sMenu'));
-  on('menuCode', () => { $('codeIn').value = ''; $('codeMsg').textContent = ''; showScreen('sCode'); }); on('codeBack', () => showScreen('sMenu'));
+  for (const [id, scr, fn] of [['tDaily', 'sDaily', renderDaily], ['tSpin', 'sSpin', renderSpin], ['tShop', 'sShop', renderShop], ['tHero', 'sHero', renderHero], ['tSettings', 'sSettings', renderSettings], ['tHelp', 'sHelp', null],
+    ['hShop', 'sShop', renderShop], ['hHero', 'sHero', renderHero], ['hDaily', 'sDaily', renderDaily], ['hSpin', 'sSpin', renderSpin],
+    ['mShop', 'sShop', renderShop], ['mHero', 'sHero', renderHero], ['mDaily', 'sDaily', renderDaily], ['mSpin', 'sSpin', renderSpin], ['mSettings', 'sSettings', renderSettings], ['mHelp', 'sHelp', null]])
+    on(id, () => { const back = mode === 'title' ? 'sTitle' : id[0] === 'h' ? 'play' : 'sMenu'; showScreen(scr, back); if (fn) fn(); });
+  document.querySelectorAll('.backBtn').forEach(b => b.addEventListener('click', () => { initAudio(); goBack(); }));
+  on('menuBtn', () => showScreen('sMenu', 'play')); on('resumeBtn', closeScreens);
+  const doSave = () => { if (safeToSave()) checkpoint(true); else toast('⚠ Can\'t save during a raid or when the castle is badly damaged'); };
+  on('saveBtn', doSave); on('mSave', doSave);
+  on('mQuit', () => { if (safeToSave()) checkpoint(false); mode = 'title'; setMood('calm'); showScreen('sTitle'); });
+  on('loadCk', () => startFrom(loadSave())); on('victoryOk', closeScreens);
+  on('claimDaily', () => { const r = SY.claimDaily(); if (r) { snd('big'); toast('🎁 Day ' + (r.day + 1) + ': ' + r.got.join(', ')); renderDaily(); refreshScreens(); } });
+  on('spinBtn', doSpinAnim);
+  on('offOk', () => { G.S.coins += offlineAmt; snd('coin'); closeScreens(); }); on('offX2', () => { G.S.coins += offlineAmt * 2; snd('big'); closeScreens(); });
+  document.querySelectorAll('#sHero .tab').forEach(b => b.onclick = () => { heroTab = b.dataset.t; renderHero(); });
+  document.querySelectorAll('#sShop .tab').forEach(b => b.onclick = () => { shopTab = b.dataset.t; renderShop(); });
+  document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (SET.quality === b.dataset.q) return; SET.quality = b.dataset.q; saveSet(); if (G.S && mode !== 'title') checkpoint(false); toast('Restarting with ' + b.dataset.q + ' graphics…'); setTimeout(() => location.reload(), 600); });
+  $('volMusic').oninput = e => { SET.music = e.target.value / 100; saveSet(); }; $('volSfx').oninput = e => { SET.sfx = e.target.value / 100; saveSet(); };
+  $('tAim').onchange = e => { SET.manualAim = e.target.checked; saveSet(); aimZone(); }; $('tEquip').onchange = e => { SET.autoEquip = e.target.checked; saveSet(); }; $('tIntro').onchange = e => { SET.intro = e.target.checked; saveSet(); };
   on('codeGo', () => { const r = L.redeem($('codeIn').value); $('codeMsg').textContent = r.msg; $('codeMsg').className = r.ok ? 'ok' : 'bad'; if (r.ok) { snd('big'); refreshScreens(); } });
-  on('soundBtn', () => { G.S.muted = !G.S.muted; refreshScreens(); });
-  on('menuHelp', () => { screenStack = ['sMenu']; showScreen('sHelp'); });
-  on('menuStats', () => { renderStats(); showScreen('sStats'); }); on('statsBack', () => showScreen('sMenu'));
-  on('menuQuit', () => { if (safeToSave()) checkpoint(false); mode = 'title'; showScreen('sTitle'); });
-  on('loadCk', () => startFrom(loadSave()));
-  on('victoryOk', closeScreens);
-  $('stormBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); initAudio(); L.useStorm(); });
   $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('codeGo').click(); });
-  // joystick
-  const cv = $('c'); const joy = { id: null, ox: 0, oy: 0 };
-  cv.addEventListener('pointerdown', e => { initAudio(); if (mode !== 'play' || joy.id !== null) return; joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; try { cv.setPointerCapture(e.pointerId); } catch (_) { } showJoy(joy.ox, joy.oy, 0, 0); });
-  cv.addEventListener('pointermove', e => { if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const d = Math.hypot(dx, dy), Rr = 60;
-    if (d > Rr) { joy.ox += dx / d * (d - Rr); joy.oy += dy / d * (d - Rr); dx = e.clientX - joy.ox; dy = e.clientY - joy.oy; }
-    let jx = dx / Rr, jz = dy / Rr; if (Math.hypot(jx, jz) < 0.12) jx = jz = 0; G.joy.x = jx; G.joy.z = jz; showJoy(joy.ox, joy.oy, dx, dy); });
-  const end = e => { if (e.pointerId !== joy.id) return; joy.id = null; G.joy.x = G.joy.z = 0; $('joy').style.display = 'none'; };
+  on('resetBtn', () => { if (confirmReset) { try { localStorage.removeItem(SAVE_KEY); } catch (e) { } location.reload(); } else { confirmReset = true; $('resetBtn').textContent = 'Tap again to delete everything'; } });
+  for (const k of ABK) $('ab_' + k).addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); initAudio(); if (mode === 'play') L.useAbility(k); });
+  // joysticks: left/whole screen = move, right half = aim (manual aim mode)
+  const cv = $('c'); const mv = { id: null, ox: 0, oy: 0 }, am = { id: null, ox: 0, oy: 0 };
+  cv.addEventListener('pointerdown', e => { initAudio(); if (mode !== 'play') return;
+    if (SET.manualAim && e.clientX > innerWidth * 0.5 && am.id === null) { am.id = e.pointerId; am.ox = e.clientX; am.oy = e.clientY; try { cv.setPointerCapture(e.pointerId); } catch (_) { } showJoy('joyA', am.ox, am.oy, 0, 0); return; }
+    if (mv.id !== null) return; mv.id = e.pointerId; mv.ox = e.clientX; mv.oy = e.clientY; try { cv.setPointerCapture(e.pointerId); } catch (_) { } showJoy('joy', mv.ox, mv.oy, 0, 0); });
+  cv.addEventListener('pointermove', e => { const j = e.pointerId === mv.id ? mv : e.pointerId === am.id ? am : null; if (!j) return; let dx = e.clientX - j.ox, dy = e.clientY - j.oy; const d = Math.hypot(dx, dy), Rr = 60;
+    if (d > Rr) { j.ox += dx / d * (d - Rr); j.oy += dy / d * (d - Rr); dx = e.clientX - j.ox; dy = e.clientY - j.oy; }
+    let jx = dx / Rr, jz = dy / Rr; if (Math.hypot(jx, jz) < 0.12) jx = jz = 0;
+    if (j === mv) { G.joy.x = jx; G.joy.z = jz; showJoy('joy', j.ox, j.oy, dx, dy); } else { G.aimStick.x = jx; G.aimStick.z = jz; showJoy('joyA', j.ox, j.oy, dx, dy); } });
+  const end = e => { if (e.pointerId === mv.id) { mv.id = null; G.joy.x = G.joy.z = 0; $('joy').style.display = 'none'; } if (e.pointerId === am.id) { am.id = null; G.aimStick.x = G.aimStick.z = 0; $('joyA').style.display = 'none'; } };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   const keys = {};
-  addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if (e.key === ' ') L.useStorm(); if (e.key === 'Escape') window.__onBack(); });
+  addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if (mode === 'play') { if (e.key === ' ') L.useAbility('storm'); if (e.key === 'q') L.useAbility('charge'); if (e.key === 'e') L.useAbility('slam'); if (e.key === 'r') L.useAbility('cry'); } if (e.key === 'Escape') window.__onBack(); });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-  setInterval(() => { if (joy.id !== null) return; let x = 0, z = 0; if (keys.a || keys.arrowleft) x--; if (keys.d || keys.arrowright) x++; if (keys.w || keys.arrowup) z--; if (keys.s || keys.arrowdown) z++; if (x || z || Object.keys(keys).length) { G.joy.x = x; G.joy.z = z; } }, 30);
+  setInterval(() => { if (mv.id !== null || !G.S) return; let x = 0, z = 0; if (keys.a || keys.arrowleft) x--; if (keys.d || keys.arrowright) x++; if (keys.w || keys.arrowup) z--; if (keys.s || keys.arrowdown) z++; if (Object.keys(keys).length) { G.joy.x = x; G.joy.z = z; } }, 30);
   addEventListener('resize', R.resize);
   document.addEventListener('visibilitychange', () => { if (document.hidden) window.__appPause(); });
   addEventListener('contextmenu', e => e.preventDefault());
 }
-function showJoy(x, y, dx, dy) { const j = $('joy'); j.style.display = 'block'; j.style.transform = `translate(${x}px,${y}px)`; $('joyKnob').style.transform = `translate(${dx}px,${dy}px)`; }
+let confirmReset = false;
+function showJoy(id, x, y, dx, dy) { const j = $(id); j.style.display = 'block'; j.style.transform = `translate(${x}px,${y}px)`; j.querySelector('.knob').style.transform = `translate(${dx}px,${dy}px)`; }
 
 window.__onBack = function () {
-  if (mode === 'play') { showScreen('sMenu'); return true; }
-  if (mode === 'paused') { const open = SCREENS.find(s => !$(s).classList.contains('hidden')); if (open === 'sMenu') closeScreens(); else if (open === 'sDefeat') return true; else showScreen('sMenu'); return true; }
+  if (mode === 'play') { showScreen('sMenu', 'play'); return true; }
   const open = SCREENS.find(s => !$(s).classList.contains('hidden'));
+  if (mode === 'paused') { if (open === 'sDefeat') return true; if (open === 'sMenu') closeScreens(); else goBack(); return true; }
   if (open && open !== 'sTitle') { showScreen('sTitle'); return true; }
   return false;
 };
-window.__appPause = function () { if (mode === 'play') { showScreen('sMenu'); } if (G.S && safeToSave() && mode !== 'title') checkpoint(false); };
+window.__appPause = function () { if (mode === 'play') showScreen('sMenu', 'play'); if (G.S && safeToSave() && mode !== 'title' && mode !== 'boot') checkpoint(false); };
 
 /* ---------------- main loop ---------------- */
-let last = performance.now(), T = 0;
+let last = performance.now(), T = 0, running = false;
 function frame(now) {
   let dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
   if (mode === 'play') {
     const steps = dt > 0.034 ? 2 : 1; for (let i = 0; i < steps; i++) L.update(dt / steps);
     saveAge += dt; if (saveAge > 180 && safeToSave()) checkpoint(false);
     if (G.paying > 0 && Math.random() < 0.5) snd('pay');
-  }
+  } else if (mode === 'title') { G.tod = (G.tod + dt / 300) % 1; }
   const evs = G.events.splice(0);
   R.handleEvents(evs); uiEvents(evs);
-  R.render(dt, T, mode);
-  if (mode !== 'title') { updateHUD(dt); updateEdgeArrows(); }
-  else tickBanner(dt);
+  R.render(dt, T, mode === 'title' ? 'title' : 'play');
+  if (mode !== 'title') { updateHUD(dt); updateEdgeArrows(); } else tickBanner(dt);
   requestAnimationFrame(frame);
 }
 
 /* ---------------- boot ---------------- */
 function boot() {
   try {
-    L.initGame(loadSave());
-    R.initRender($('c'));
-    bind(); refreshScreens();
+    L.initGame(loadSave()); Object.assign(G.S.set, { manualAim: SET.manualAim, autoEquip: SET.autoEquip });
+    R.initRender($('c'), SET.quality);
+    bind();
     $('loading').classList.add('hidden');
-    showScreen('sTitle');
-    requestAnimationFrame(frame);
+    const toTitle = () => { mode = 'title'; showScreen('sTitle'); if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } };
+    if (SET.intro) { mode = 'boot'; $('introTap').onclick = () => { initAudio(); $('introTap').classList.add('hidden'); playIntro(R.renderer, R.QUAL.bloom, toTitle); }; $('introTap').classList.remove('hidden'); }
+    else toTitle();
   } catch (e) { $('loading').textContent = 'Error: ' + e.message; throw e; }
 }
-window.__AC = { G, L, get mode() { return mode; }, set mode(v) { mode = v; }, startFrom, checkpoint, loadSave };
+window.__AC = { G, L, SY, get mode() { return mode; }, set mode(v) { mode = v; }, startFrom, checkpoint, loadSave, showScreen, SET };
 boot();

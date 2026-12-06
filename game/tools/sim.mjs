@@ -26,7 +26,7 @@ while (G.S.time < HOURS * 3600) {
     if (G.chests.length && danger < 4) { tx = G.chests[0].x; tz = G.chests[0].z; } }
   const dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz);
   G.joy.x = d > 0.8 ? dx / d : 0; G.joy.z = d > 0.8 ? dz / d : 0;
-  if (G.stormCd <= 0 && G.enemies.length > 10) L.useStorm();
+  if (G.stormCd <= 0 && G.enemies.length > 10) L.useStorm(); for (const k of ["charge","slam","cry"]) if (G.enemies.length > 6) L.useAbility(k);
   L.update(DT);
   if (G.S.time - lastLog > 1800) { lastLog = G.S.time; const W = L.weapon(); console.log(`${(G.S.time/3600).toFixed(1)}h ring ${G.S.ring} prog ${(L.progress()*100).toFixed(1)}% coins ${Math.round(G.S.coins)} inc ${G.income.toFixed(1)}/s gems ${G.S.gems} wep ${W.name}+${W.sub} army ${L.armyInfo().count}x${L.armyInfo().tier} enemies ${G.enemies.length} castle ${Math.round(G.castle.hp)} kills ${G.S.st.kills} defeats ${defeats}`); }
   if (G.S.finished) break;
