@@ -13,10 +13,11 @@ export function initWater(pads, onRoad) {
   const nearPad = (x, z, m) => pads.some(p => Math.hypot(p.x - x, p.z - z) < m || Math.hypot(p.dx - x, p.dz - z) < m);
   // lakes: more of them, bigger, spread over every land (swamp gets extra ponds)
   let tries = 0;
-  while (WATER.lakes.length < 22 && tries++ < 3000) {
-    const a = rnd() * Math.PI * 2, r = 82 + rnd() * (WORLD_R - 100), x = Math.cos(a) * r, z = Math.sin(a) * r, k = ringOf(r);
+  while (WATER.lakes.length < 50 && tries++ < 6000) {
+    const a = rnd() * Math.PI * 2, r = FENCE_R + 40 + rnd() * (WORLD_R - FENCE_R - 60), x = Math.cos(a) * r, z = Math.sin(a) * r, k = ringOf(r);
     const lr = (k === 6 ? 7 : 9) + rnd() * (k === 6 ? 8 : 14);
     if (k === 4 && rnd() < 0.7) continue; // the desert is dry
+    if (RINGS.some((R, i) => i > 0 && Math.abs(r - R) < lr + 12)) continue; // keep the border walls dry
     if (nearPad(x, z, lr + 10) || onRoad(x, z, lr + 5)) continue;
     if (WATER.lakes.some(l => Math.hypot(l.x - x, l.z - z) < l.r + lr + 26)) continue;
     WATER.lakes.push({ x, z, r: lr, frozen: k === 5 });
@@ -29,7 +30,7 @@ export function initWater(pads, onRoad) {
       const pts = []; const n = 120, ph = rnd() * 6, amp = 10 + rnd() * 10;
       const dx = target.x - sx, dz = target.z - sz, Lr = Math.hypot(dx, dz), px = -dz / Lr, pz = dx / Lr;
       for (let i = 0; i <= n; i++) { const t = i / n; const m = (Math.sin(t * 11 + ph) * amp + Math.sin(t * 27 + ph * 2) * amp * 0.25) * Math.sin(t * Math.PI); pts.push({ x: sx + dx * t + px * m, z: sz + dz * t + pz * m }); }
-      if (pts.some(p => nearPad(p.x, p.z, WATER.width + 8) || Math.hypot(p.x, p.z) < 70)) continue;
+      if (pts.some(p => nearPad(p.x, p.z, WATER.width + 8) || Math.hypot(p.x, p.z) < FENCE_R + 40)) continue;
       WATER.river = pts; break;
     }
     let last = -99; WATER.river.forEach((p, i) => { if (i < 1 || i > WATER.river.length - 2) return; if (onRoad(p.x, p.z, 1.5) && i - last > 6) { last = i; const a = WATER.river[i - 1], b = WATER.river[i + 1]; WATER.bridges.push({ x: p.x, z: p.z, ang: Math.atan2(b.z - a.z, b.x - a.x) }); } });
@@ -46,7 +47,7 @@ export function waterAt(x, z) {
 export function onBridge(x, z) { return WATER.bridges.some(b => Math.hypot(b.x - x, b.z - z) < 7); }
 
 // Baked water map for the GPU ground shader. Covers [-S/2, S/2]^2.
-export const WMAP = { size: 512, span: 1240, data: null };
+export const WMAP = { size: 768, span: 1900, data: null };
 export function bakeWaterMap() {
   if (WMAP.data) return WMAP; const N = WMAP.size, S = WMAP.span, d = new Uint8Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = (i + 0.5) / N * S - S / 2, z = (j + 0.5) / N * S - S / 2; d[j * N + i] = Math.round(waterAt(x, z) * 255); }

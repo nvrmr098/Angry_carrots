@@ -4,6 +4,18 @@ A 3D Android tower defense and action game. You ride a horse with a bow, shoot t
 
 <img src="icon.png" width="120" alt="Angry Carrots icon">
 
+## New in 5.0
+- **Bigger kingdom:** every land is much wider. A full day lasts 15 minutes: about 12 minutes of daylight and a 3 minute night.
+- **Lives:** you have 3 hearts and 3 castle lives. Lose all of either and the kingdom falls. Then you can start over, or continue for 250 💎 × your land number. One life of each kind comes back every dawn you survive without losing one.
+- **Walls:** there is an inner city wall, a wall at every land border, and a huge outer wall. Ground mounts leap over walls automatically. Flying mounts glide over them.
+- **The last land:** it is open with no wall. Four guardian giants patrol it. They are strong by day and weak at night.
+- **Destruction:** carrots can wreck towers, gold mines, villager huts and walls. Builders rebuild everything for free: buildings take 1 min, mines and walls take 3 min. If the inner wall falls, thieves steal up to 20% of your coins. Kill them to get it back.
+- **Night hordes:** huge raids come in waves. Every 4th night is a Blood Moon. Saboteurs can black out the city lights.
+- **Daytime adventures:** carrot nests, lost villagers, a daily bounty carrot, golden carrots, and 3 day contracts.
+- **Carrots grow stronger:** their weapons upgrade as your defences grow, and the Carrot King swings a golden hammer.
+- **Your hero:** pick a male or female knight and customise the face. Use pinch zoom, tap the minimap for the full kingdom map, and tap a story step or task to be guided there.
+- **Other additions:** a recall horn, a healing fountain, kill-streak announcer, fireworks, photo mode, vibration, a castle alarm, a new HUD, a new pause menu, and the game and music pause when the app is minimised.
+
 ## Download and install (Android)
 
 1. Open the **[latest release](../../releases/latest)** on your phone.

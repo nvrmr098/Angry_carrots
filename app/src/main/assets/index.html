@@ -54,7 +54,7 @@ button{font:inherit;color:inherit;border:none;cursor:pointer}
 #mini{width:86px;height:86px;border-radius:50%}
 .rcol{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
 .rbtn{position:relative;width:42px;height:42px;border-radius:14px;font-size:19px;display:flex;align-items:center;justify-content:center}
-#quests{position:absolute;left:8px;top:calc(var(--top) + 168px);width:min(40vw,168px);display:flex;flex-direction:column;gap:5px}
+#quests{display:flex;flex-direction:column;gap:5px}
 .q{background:rgba(12,16,32,.5);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:5px 8px}
 .qt{font-size:11px;font-weight:800;line-height:1.2}
 .qb{height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin:4px 0 3px;overflow:hidden}.qb i{display:block;height:100%;background:linear-gradient(90deg,#4ad0ff,#7aff9a)}
@@ -276,6 +276,121 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
 .psMis b{font-size:12.5px}.psMis em{float:right;font-style:normal;font-weight:1000;font-size:11px;color:#c8a0ff}.psMis .qb{margin-top:6px}.psMh{font-family:'Luckiest Guy',system-ui;font-size:16px;letter-spacing:1px;color:#ffd23a;text-align:left;margin:10px 0 2px}.psMh small{font-family:system-ui;font-size:10.5px;color:#cfd8ee;letter-spacing:0;margin-left:6px}
 .dlg{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;text-align:left;margin-bottom:calc(var(--bot) + 10px)}.dlgKing{font-size:54px}.dlgBody{flex:1;min-width:200px;font-size:14px;line-height:1.4}.dlgBody b{color:var(--gold)}#dlgTask{margin-top:8px;font-size:12.5px;color:#ffe27a;font-weight:900}
 @keyframes bob{50%{transform:translateY(-8px) rotate(-6deg)}}
+
+/* ===== v5 HUD ===== */
+.hTop{position:absolute;top:calc(var(--top) + 6px);left:6px;right:6px;display:flex;align-items:flex-start;gap:6px}
+.hLeft{display:flex;gap:6px;align-items:flex-start;flex:0 0 auto}
+.hAva{padding:0;background:none}
+#avatar{width:50px;height:50px}
+.hCol{display:flex;flex-direction:column;gap:4px}
+.hCoins{display:flex;align-items:center;gap:5px;padding:3px 9px 3px 4px;border-radius:999px;font-weight:1000;font-size:15px;background:linear-gradient(180deg,rgba(40,30,10,.72),rgba(20,14,4,.72));border:1.5px solid rgba(255,210,58,.55);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.hCoins .ic{width:20px;height:20px;border-radius:50%}
+.hCoins em{font-style:normal;font-size:9.5px;color:#ffe27a;font-weight:900;margin-left:2px}
+.hRow2{display:flex;gap:5px;align-items:center}
+.hGems{display:flex;align-items:center;gap:4px;padding:2px 8px 2px 5px;border-radius:999px;font-weight:1000;font-size:12.5px;background:linear-gradient(180deg,rgba(20,40,70,.72),rgba(8,16,36,.72));border:1.5px solid rgba(90,200,255,.5)}
+#lives{display:flex;flex-direction:column;gap:0;font-size:10px;line-height:1.15;letter-spacing:-1px;filter:drop-shadow(0 1px 1px #000)}
+#lives .off{filter:grayscale(1) brightness(.45)}
+#lives.warn{animation:pulse 1s infinite}
+.hMid{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:1px}
+.hClock{display:flex;align-items:center;gap:6px;padding:3px 10px 3px 3px;border-radius:999px;background:linear-gradient(180deg,rgba(12,18,40,.75),rgba(6,8,20,.75));border:1.5px solid rgba(255,255,255,.16);max-width:100%}
+.hClock .dial{position:relative;width:28px;height:28px;border-radius:50%;background:conic-gradient(from 0deg,#ffd86a 0 50%,#2a3a7a 50% 62%,#ffd86a 62%);display:flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:inset 0 0 0 2px rgba(0,0,0,.35)}
+.hClock .dial b{font-size:14px;position:relative;z-index:2}
+.hClock .dial i{position:absolute;left:50%;top:50%;width:2px;height:13px;background:#fff;transform-origin:50% 0;border-radius:2px;z-index:1}
+.hClock .ctxt{display:flex;flex-direction:column;line-height:1.1;min-width:0}
+#todTxt{font-size:11px;font-weight:1000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#todTxt.raid{color:#ff8a7a}#todTxt.peace{color:#8affb0}
+#dayTxt{font-size:8.5px;font-weight:900;color:#aab4cc;letter-spacing:.5px}
+.hMid .bar{width:min(42vw,190px);height:15px}
+.hMid .bar>span{font-size:9.5px}
+#defTxt{font-size:9.5px;font-weight:900;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.45);text-shadow:0 1px 2px #000;white-space:nowrap}
+#defTxt.bad{color:#ff9a8a}#defTxt.mid{color:#ffd27a}
+.hRight{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:0 0 auto}
+.miniBtn{position:relative;padding:0;background:none;width:82px}
+#mini{width:82px;height:82px;border-radius:50%;display:block;box-shadow:0 3px 10px rgba(0,0,0,.45)}
+.miniBtn small{display:block;font-size:8.5px;font-weight:900;text-align:center;margin-top:2px;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden}
+.miniBtn #progFill{position:absolute;left:12px;bottom:-3px;height:2px;background:linear-gradient(90deg,#ff9a1a,#ffd23a);border-radius:2px;max-width:58px}
+.miniBtn .mapHint{position:absolute;top:62px;left:50%;transform:translateX(-50%);font-size:7.5px;font-weight:1000;letter-spacing:1px;background:rgba(0,0,0,.6);padding:1px 5px;border-radius:6px}
+.hMenu{width:38px;height:38px;border-radius:12px;font-size:18px;background:linear-gradient(180deg,rgba(40,50,90,.8),rgba(14,18,40,.8));border:1.5px solid rgba(255,255,255,.18)}
+.hDock{position:absolute;right:6px;top:calc(var(--top) + 158px);display:flex;flex-direction:column;gap:6px}
+.dk{position:relative;width:40px;height:40px;border-radius:13px;font-size:18px;background:linear-gradient(180deg,rgba(30,40,80,.72),rgba(10,14,34,.72));border:1.5px solid rgba(255,255,255,.15);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dk.horn{width:46px;height:50px;background:linear-gradient(180deg,rgba(120,80,10,.85),rgba(60,36,4,.85));border-color:rgba(255,210,58,.6)}
+.dk small{font-size:6.5px;font-weight:1000;letter-spacing:.5px}
+.dk i{position:absolute;inset:0;border-radius:13px;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;font-style:normal;font-weight:1000;font-size:13px}
+.dk i.on{display:flex}
+#storyCard{top:calc(var(--top) + 96px);left:6px;width:auto;max-width:min(62vw,250px);padding:5px 8px 5px 10px;border-radius:12px;display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:900}
+#storyCard em{display:inline;font-size:9px;margin-right:2px}
+#storyCard .go{flex:0 0 auto;padding:3px 8px;border-radius:999px;background:linear-gradient(180deg,#7ae85a,#2e9a1c);font-size:10px;font-weight:1000;color:#fff;box-shadow:0 2px 0 #145008}
+#storyCard.guiding .go{background:linear-gradient(180deg,#5bd0ff,#1a8ad8);box-shadow:0 2px 0 #0a3a70}
+#tasks{position:absolute;left:6px;top:calc(var(--top) + 132px);width:min(46vw,186px);pointer-events:auto}
+#tasksHead{display:flex;align-items:center;gap:6px;width:100%;padding:4px 9px;border-radius:11px;background:rgba(10,14,30,.62);border:1px solid rgba(255,255,255,.14);font-size:10.5px;font-weight:1000;letter-spacing:.5px}
+#tasksHead b{background:#ff7a2a;border-radius:999px;padding:0 6px;font-size:10px}#tasksHead em{margin-left:auto;font-style:normal}
+#tasks.closed #quests{display:none}#tasks.closed #tasksArrow{transform:rotate(-90deg)}
+#quests{position:static;width:100%;margin-top:5px}
+.q{cursor:pointer}.q.day{border-color:rgba(255,210,58,.45);background:rgba(60,40,0,.5)}.q.done{opacity:.5}
+.qh{font-size:9px;font-weight:1000;letter-spacing:1px;color:#ffd23a;margin:3px 2px 0}
+#storyEdge{position:absolute;left:0;top:0;font-size:26px;color:#5bd0ff;text-shadow:0 0 8px #000,0 0 3px #000;display:none;pointer-events:none}
+#alarmFx{position:absolute;inset:0;box-shadow:inset 0 0 60px 18px rgba(255,30,20,.7);opacity:0;pointer-events:none}
+#alarmFx.on{animation:alarm 1s infinite}
+@keyframes alarm{0%,100%{opacity:.15}50%{opacity:1}}
+#bloodFx{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,transparent 55%,rgba(140,0,0,.35));opacity:0;transition:opacity 2s;pointer-events:none}
+#bloodFx.on{opacity:1}
+#streak{position:absolute;left:50%;top:32%;transform:translate(-50%,-50%) scale(.4);font-family:'Luckiest Guy',system-ui;font-size:42px;letter-spacing:2px;white-space:nowrap;background:linear-gradient(180deg,#fff3c0,#ffb02a 50%,#ff3a1a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #3a0a00) drop-shadow(0 0 14px rgba(255,120,0,.6));opacity:0;pointer-events:none}
+#streak.pop{animation:streak 1.8s ease-out}
+@keyframes streak{0%{opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(-8deg)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.15) rotate(2deg)}25%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1.05)}}
+/* ===== v5 pause menu ===== */
+.pmBanner{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:20px;background:linear-gradient(120deg,rgba(80,40,150,.7),rgba(20,30,80,.75));border:1.5px solid rgba(255,210,58,.45);box-shadow:0 6px 24px rgba(0,0,0,.4)}
+.pmCrest{font-size:30px;filter:drop-shadow(0 0 8px rgba(255,210,58,.7))}
+.pmBanner .pmTitle{flex:1;font-size:32px}
+.pmResume span{display:inline-block;animation:bob 1.4s infinite}
+.pmGrid{grid-template-columns:repeat(4,1fr);gap:7px}
+.pmGrid button{padding:10px 2px 7px;font-size:10.5px;border-radius:15px;background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.14);box-shadow:0 3px 0 rgba(0,0,0,.35)}
+.pmGrid button span{font-size:24px}
+.pmCard .lv5{grid-column:span 2;display:flex;gap:8px;justify-content:space-between;font-size:12px;font-weight:900}
+/* ===== game over ===== */
+#sOver{background:radial-gradient(ellipse at 50% 30%,rgba(120,20,10,.85),rgba(10,4,4,.95))}
+.ovWrap{max-width:400px;width:100%;text-align:center;display:flex;flex-direction:column;gap:10px;animation:pmIn .4s ease-out}
+.ovSkull{font-size:72px;animation:bob 1.6s infinite;filter:drop-shadow(0 0 20px rgba(255,80,0,.6))}
+.ovTitle{font-family:'Luckiest Guy',system-ui;font-size:34px;line-height:1.05;letter-spacing:1px;background:linear-gradient(180deg,#fff3c0,#ff8a2a 55%,#c02a0a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #2a0400)}
+.ovSub{font-size:13.5px;font-weight:800;color:#ffd0c0}
+.ovStats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ovStats div{background:rgba(0,0,0,.35);border-radius:12px;padding:7px 4px;font-size:10px;color:#cfa89a;font-weight:800}.ovStats b{display:block;font-size:16px;color:#fff}
+.ovCont{padding:13px 10px 10px;border-radius:20px;background:linear-gradient(180deg,#5bd0ff,#1a6ad8);box-shadow:0 5px 0 #0a2a70}.ovCont b{font-family:'Luckiest Guy',system-ui;font-weight:400;font-size:24px;letter-spacing:1px}.ovCont small{display:block;font-weight:900;font-size:12px}
+.ovCont:disabled{filter:grayscale(.8);opacity:.7}
+.ovNew{padding:12px;border-radius:16px;background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.25);font-weight:1000;font-size:14px}
+.ovHint{font-size:11px;color:#c8a89a}
+/* ===== character creator ===== */
+#sCreate{background:transparent;align-items:stretch;padding:0}
+.crWrap{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.crWrap:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 55% 38% at 50% 44%,transparent 45%,rgba(40,10,80,.55) 75%,rgba(10,4,30,.9)),linear-gradient(180deg,rgba(255,120,200,.18),transparent 30%,transparent 60%,rgba(60,240,255,.15));pointer-events:none;animation:crHue 9s linear infinite}
+@keyframes crHue{0%,100%{filter:hue-rotate(0deg)}50%{filter:hue-rotate(60deg)}}
+.crSky i{position:absolute;width:10px;height:10px;border-radius:50%;background:radial-gradient(circle,#fff,rgba(255,200,255,.4) 40%,transparent 70%);animation:crFloat 7s ease-in-out infinite;opacity:.8;pointer-events:none}
+.crSky i:nth-child(1){left:8%;top:20%}.crSky i:nth-child(2){left:85%;top:15%;animation-delay:-2s;width:16px;height:16px}.crSky i:nth-child(3){left:18%;top:55%;animation-delay:-4s}.crSky i:nth-child(4){left:75%;top:48%;animation-delay:-1s;width:7px;height:7px}
+.crSky i:nth-child(5){left:45%;top:10%;animation-delay:-3s}.crSky i:nth-child(6){left:92%;top:60%;animation-delay:-5s;width:14px;height:14px}.crSky i:nth-child(7){left:4%;top:38%;animation-delay:-6s}.crSky i:nth-child(8){left:60%;top:28%;animation-delay:-2.5s;width:6px;height:6px}
+@keyframes crFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-26px) scale(1.4)}}
+.crTop{position:relative;text-align:center;padding-top:calc(var(--top) + 14px)}
+.crTitle{font-family:'Luckiest Guy',system-ui;font-size:34px;letter-spacing:3px;background:linear-gradient(90deg,#ffd6ff,#fff3c0,#9af6ff,#ffd6ff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:crShine 5s linear infinite;filter:drop-shadow(0 3px 0 rgba(60,0,90,.8)) drop-shadow(0 0 18px rgba(200,120,255,.6))}
+@keyframes crShine{to{background-position:300% 0}}
+.crSub{font-size:12px;font-weight:800;color:#e8d8ff;letter-spacing:1px}
+.crSpin{position:relative;text-align:center;font-size:11px;font-weight:900;color:rgba(255,255,255,.75);letter-spacing:1px;pointer-events:none}
+.crPanel{position:relative;margin:0 8px calc(var(--bot) + 10px);padding:12px;border-radius:26px;background:linear-gradient(160deg,rgba(120,60,200,.45),rgba(20,30,90,.55) 50%,rgba(20,140,180,.4));border:1.5px solid rgba(255,255,255,.3);box-shadow:0 10px 40px rgba(60,0,120,.5),inset 0 1px 0 rgba(255,255,255,.3);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;flex-direction:column;gap:9px}
+.crG{display:flex;gap:7px}.crG button{flex:1;padding:10px 4px;border-radius:16px;font-weight:1000;font-size:14px;letter-spacing:1px;background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.2)}
+.crG button.on{background:linear-gradient(180deg,#ff8ad8,#9a3ad8);border-color:#ffd6ff;box-shadow:0 0 16px rgba(255,120,220,.55)}
+.crG .crRand{flex:0 0 52px;font-size:20px}
+.crTabs{display:flex;gap:4px;overflow-x:auto}.crTabs button{flex:1;padding:6px 6px;border-radius:999px;font-size:11px;font-weight:1000;background:rgba(255,255,255,.08);white-space:nowrap}.crTabs button.on{background:#fff;color:#4a1a7a}.crTabs button.hidden{display:none}
+.crOpts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;min-height:52px;align-items:center}
+.crOpts .sw{width:42px;height:42px;border-radius:50%;border:3px solid rgba(255,255,255,.35);box-shadow:inset 0 -6px 10px rgba(0,0,0,.25)}
+.crOpts .sw.on{border-color:#fff;box-shadow:0 0 0 3px #ff8ad8,0 0 16px rgba(255,140,230,.8);transform:scale(1.1)}
+.crOpts .ch{padding:9px 12px;border-radius:14px;font-size:12px;font-weight:1000;background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.2)}.crOpts .ch.on{background:linear-gradient(180deg,#9af6ff,#3a8ad8);color:#061a3a;border-color:#fff}
+.crGo{padding:14px 8px 11px;border-radius:20px;font-family:'Luckiest Guy',system-ui;font-size:22px;letter-spacing:2px;background:linear-gradient(90deg,#ff7ad8,#ffd23a,#7af0ff);background-size:200% 100%;animation:crShine 4s linear infinite;color:#2a0a3a;box-shadow:0 5px 0 #4a1a7a,0 0 24px rgba(255,180,255,.5)}
+/* ===== full map ===== */
+#sMap{background:rgba(4,8,18,.92)}
+.mapWrap{width:100%;max-width:520px;display:flex;flex-direction:column;gap:8px}
+.mapHead{display:flex;justify-content:space-between;align-items:center;font-family:'Luckiest Guy',system-ui;font-size:22px;letter-spacing:1px}
+.mapHead b{font-weight:400}
+#bigMap{width:100%;aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 3px rgba(255,210,58,.5),0 10px 40px rgba(0,0,0,.6)}
+.mapLeg{display:flex;flex-wrap:wrap;gap:6px 10px;justify-content:center;font-size:10.5px;font-weight:800}.mapLeg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+#photoUI{position:fixed;left:0;right:0;bottom:calc(var(--bot) + 16px);z-index:30;display:flex;flex-direction:column;align-items:center;gap:6px}
+#photoUI button{padding:10px 18px;border-radius:999px;font-weight:1000;background:rgba(0,0,0,.55);border:1.5px solid rgba(255,255,255,.4)}
+#photoUI .phHint{font-size:11px;font-weight:800;text-shadow:0 1px 3px #000}
 </style>
 </head>
 <body>
@@ -286,24 +401,30 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
 
 <div id="hud" class="hidden">
   <div id="hurtFx"></div>
-  <div class="topL">
-    <button id="hHero" style="padding:0;background:none"><div id="avatar"><div class="in">🤴</div><div class="lv" id="hLvl">1</div><div class="dot hidden" id="spDot"></div></div></button>
-    <div class="cur"><div class="pill glass" id="coinPill"><span class="ic coinIc"></span><span id="coinTxt">0</span></div><div class="pill glass small"><span class="ic">💎</span><span id="gemTxt">0</span></div><div id="incTxt"></div></div>
-  </div>
-  <div class="topC">
-    <div class="bar glass"><i id="progFill"></i><span id="progTxt">Kingdom 0%</span></div>
-    <div class="bar glass" id="castleBarWrap"><i id="castleFill"></i><span id="castleTxt">🏰</span></div>
-    <div class="tod"><span id="todIc">☀️</span><span id="todTxt"></span><span id="weatherIc"></span></div><div id="defTxt" style="display:none"></div>
-  </div>
-  <div class="topR">
-    <canvas id="mini" width="172" height="172"></canvas>
-    <div class="rcol">
-      <div style="display:flex;gap:6px"><button class="rbtn glass" id="saveBtn">💾</button><button class="rbtn glass" id="menuBtn">☰</button></div>
-      <div style="display:flex;gap:6px"><button class="rbtn glass" id="hShop">🛒</button><button class="rbtn glass" id="hDaily">🎁<div class="dot hidden" id="dailyDot"></div></button></div>
-      <button class="rbtn glass" id="hSpin">🎡<div class="dot hidden" id="spinDot"></div></button>
+  <div id="alarmFx"></div><div id="bloodFx"></div>
+  <div class="hTop">
+    <div class="hLeft">
+      <button id="hHero" class="hAva"><div id="avatar"><div class="in" id="avaIn">🤴</div><div class="lv" id="hLvl">1</div><div class="dot hidden" id="spDot"></div></div></button>
+      <div class="hCol">
+        <div class="hCoins" id="coinPill"><span class="ic coinIc"></span><span id="coinTxt">0</span><em id="incTxt"></em></div>
+        <div class="hRow2"><div class="hGems"><span>💎</span><span id="gemTxt">0</span></div><div id="lives"></div></div>
+      </div>
+    </div>
+    <div class="hMid">
+      <div class="hClock" id="hClock"><div class="dial"><i id="dialHand"></i><b id="todIc">☀️</b></div><div class="ctxt"><span id="todTxt"></span><small id="dayTxt"></small></div><span id="weatherIc"></span></div>
+      <div class="bar glass" id="castleBarWrap"><i id="castleFill"></i><span id="castleTxt">🏰</span></div>
+      <div id="defTxt" style="display:none"></div>
+    </div>
+    <div class="hRight">
+      <button class="miniBtn" id="miniBtn"><canvas id="mini" width="172" height="172"></canvas><small id="progTxt">Kingdom 0%</small><i id="progFill"></i><span class="mapHint">MAP</span></button>
+      <button class="hMenu" id="menuBtn">☰</button>
     </div>
   </div>
-  <div id="dungeonBar" class="hidden"></div><div id="storyCard" class="hidden"></div><div id="quests"></div>
+  <div class="hDock" id="hDock">
+    <button class="dk" id="hShop">🛒</button><button class="dk" id="hDaily">🎁<div class="dot hidden" id="dailyDot"></div></button><button class="dk" id="hSpin">🎡<div class="dot hidden" id="spinDot"></div></button>
+    <button class="dk" id="saveBtn">💾</button><button class="dk horn" id="hornBtn">🏰<small>RECALL</small><i id="hornCd"></i></button>
+  </div>
+  <div id="dungeonBar" class="hidden"></div><div id="storyCard" class="hidden"></div><div id="tasks"><button id="tasksHead"><span>📋 TASKS</span><b id="tasksN"></b><em id="tasksArrow">▾</em></button><div id="quests"></div></div><div id="storyEdge">➜</div><div id="streak"></div>
   <div id="combo"><div id="comboN">x0</div><small>COMBO</small><div class="cbar"><div id="comboBar"></div></div><div id="comboMul"></div></div>
   <div id="comboBig"></div>
   <div id="raidWarn"></div>
@@ -344,16 +465,41 @@ input#codeIn{width:100%;padding:12px;border-radius:12px;border:2px solid rgba(25
 <div id="sNew" class="screen hidden"><div class="panel"><h2>Start over?</h2><div class="sub">This replaces your saved kingdom. Your current progress will be lost.</div><button class="btn" id="newYes">Yes, new kingdom</button><button class="btn grey" id="newNo">Cancel</button></div></div>
 
 <div id="sMenu" class="screen hidden"><div class="pmWrap">
-  <div class="pmHead"><div class="pmTitle">PAUSED</div><button class="pmX" id="resumeX">✕</button></div>
+  <div class="pmBanner"><div class="pmCrest">⚜️</div><div class="pmTitle">PAUSED</div><button class="pmX" id="resumeX">✕</button></div>
   <div class="pmCard" id="pmCard"></div>
-  <button class="pmResume" id="resumeBtn">▶ RESUME</button>
+  <button class="pmResume" id="resumeBtn"><span>▶</span> RESUME</button>
   <div class="pmGrid">
-    <button id="mHero"><span>🤴</span>Hero</button><button id="mShop"><span>🛒</span>Shop</button><button id="mPass"><span>🎖️</span>Royal Pass</button>
-    <button id="mColl"><span>🐾</span>Collection</button><button id="mAch"><span>🏆</span>Trophies</button><button id="mDaily"><span>🎁</span>Daily</button>
-    <button id="mSpin"><span>🎡</span>Spin</button><button id="mPrestige"><span>👑</span>Ascend</button><button id="mSettings"><span>⚙️</span>Settings</button>
+    <button id="mHero"><span>🛡️</span>Hero</button><button id="mLook"><span>🎭</span>Look</button><button id="mShop"><span>🛒</span>Shop</button>
+    <button id="mPass"><span>🎖️</span>Pass</button><button id="mColl"><span>🐉</span>Mounts</button><button id="mAch"><span>🏆</span>Trophies</button>
+    <button id="mDaily"><span>🎁</span>Daily</button><button id="mSpin"><span>🎡</span>Spin</button><button id="mMap"><span>🗺️</span>Map</button>
+    <button id="mPhoto"><span>📸</span>Photo</button><button id="mPrestige"><span>👑</span>Ascend</button><button id="mSettings"><span>⚙️</span>Settings</button>
   </div>
-  <div class="pmRow"><button class="pmSave" id="mSave">💾 Save game</button><button class="pmSmall" id="mHelp">❓ Help</button><button class="pmSmall" id="mQuit">⌂ Title</button></div>
+  <div class="pmRow"><button class="pmSave" id="mSave">💾 Save game</button><button class="pmSmall" id="mHelp">❓</button><button class="pmSmall" id="mQuit">⌂ Title</button></div>
 </div></div>
+
+<div id="sOver" class="screen hidden"><div class="ovWrap">
+  <div class="ovSkull">🥕</div><div class="ovTitle">THE KINGDOM HAS FALLEN</div><div class="ovSub" id="ovWhy"></div>
+  <div class="ovStats" id="ovStats"></div>
+  <button class="ovCont" id="ovCont"><b>💎 CONTINUE</b><small id="ovCost"></small></button>
+  <button class="ovNew" id="ovNew">↺ Start over from zero</button>
+  <div class="ovHint">Continuing restores all 3 hearts and 3 castle lives and keeps everything you built.</div>
+</div></div>
+
+<div id="sCreate" class="screen hidden"><div class="crWrap">
+  <div class="crSky"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="crTop"><div class="crTitle">FORGE YOUR HERO</div><div class="crSub">Choose who rides into the carrot war</div></div>
+  <div class="crSpin" id="crSpin">⟲ drag to turn</div>
+  <div class="crPanel">
+    <div class="crG"><button data-g="m" id="crM">♂ KNIGHT</button><button data-g="f" id="crF">♀ KNIGHT</button><button id="crRand" class="crRand">🎲</button></div>
+    <div class="crTabs" id="crTabs"><button data-t="skin" class="on">Skin</button><button data-t="hair">Hair</button><button data-t="hairC">Color</button><button data-t="eyes">Eyes</button><button data-t="beard" id="crBeardTab">Beard</button><button data-t="paint">Marks</button></div>
+    <div class="crOpts" id="crOpts"></div>
+    <button class="crGo" id="crGo">BEGIN YOUR REIGN ⚔</button>
+  </div>
+</div></div>
+
+<div id="sMap" class="screen hidden"><div class="mapWrap"><div class="mapHead"><b>🗺️ THE KINGDOM</b><button class="pmX" id="mapX">✕</button></div><canvas id="bigMap" width="900" height="900"></canvas>
+  <div class="mapLeg"><span><i style="background:#4ad0ff"></i>You</span><span><i style="background:#ff3a3a"></i>Raid</span><span><i style="background:#ff9a7a"></i>Carrots</span><span><i style="background:#c08a4a"></i>Nest</span><span><i style="background:#5aff7a"></i>Villager</span><span><i style="background:#ff3a6a"></i>Bounty</span><span><i style="background:#ffb02a"></i>Chest</span><span><i style="background:#c07aff"></i>Portal</span><span><i style="background:#8ad0ff"></i>Giant</span></div></div></div>
+<div id="photoUI" class="hidden"><button id="photoX">✕ Exit photo mode</button><div class="phHint">Drag to orbit · pinch or scroll to zoom</div></div>
 
 <div id="sHero" class="screen hidden"><div class="panel">
   <h2>🤴 Your Hero</h2>

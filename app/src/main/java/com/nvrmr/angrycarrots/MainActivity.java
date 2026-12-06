@@ -81,6 +81,7 @@ public class MainActivity extends Activity {
         if (web != null) {
             web.evaluateJavascript("window.__appPause && window.__appPause()", null);
             web.onPause();
+            web.pauseTimers();
         }
         super.onPause();
     }
@@ -88,7 +89,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (web != null) web.onResume();
+        if (web != null) {
+            web.onResume();
+            web.resumeTimers();
+            web.evaluateJavascript("window.__appResume && window.__appResume()", null);
+        }
         hideSystemUi();
     }
 

@@ -1,10 +1,12 @@
 // ===== Angry Carrots: game logic (no rendering, no DOM) =====
-import { RINGS, MAX_RING, BIOMES, ET, ETYPES, TT, TORD, WEAP, ST, PK, EXPAND_COST, PERKS, perkCost, CODES, DAY_LEN, DUSK, BOSSES, ABIL, FENCE_R, CASTLE_R, WORLD_R } from './data.js';
+import { RINGS, MAX_RING, BIOMES, ET, ETYPES, TT, TORD, WEAP, ST, PK, EXPAND_COST, PERKS, perkCost, CODES, DAY_LEN, DUSK, BOSSES, ABIL, FENCE_R, CASTLE_R, WORLD_R, todRate, isNightTod, LIVES, CONTINUE_GEMS } from './data.js';
+import { MOUNTS } from './data2.js';
 import { initWater, waterAt, initLandmarks, nearLandmark } from './world.js';
 import * as DF from './defense.js';
 import { migratePads } from './migrate.js';
 import { recalcBonus, addXP, rollRarity, makeItem, addItem } from './systems.js';
 import { contentUpdate, ensureState, resetEvIdx } from './content.js';
+import { initDay, updateDay } from './dayevents.js';
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -121,18 +123,18 @@ export function weapon() {
   const l = lv('armory'), tier = Math.min(7, Math.floor(l / 5)), sub = l % 5 + (tier === 7 && l >= 35 ? 0 : 0);
   const W = WEAP[tier];
   const B = G.B || {}, cry = G.cryT > 0;
-  return { ...W, tier, sub, lvl: l + 1, dmg: W.dmg * (1 + 0.3 * sub) * (1 + 0.1 * perk('hdmg')) * (1 + (B.dmg || 0) / 100) * (cry ? 1.5 : 1), rate: W.rate * (1 + (B.rate || 0) / 100) * (cry ? 1.3 : 1) };
+  return { ...W, tier, sub, lvl: l + 1, range: W.range * 1.15, dmg: 2.4 * W.dmg * (1 + 0.04 * (G.S.hlvl - 1)) * (1 + 0.3 * sub) * (1 + 0.1 * perk('hdmg')) * (1 + (B.dmg || 0) / 100) * (cry ? 1.5 : 1), rate: W.rate * (1 + (B.rate || 0) / 100) * (cry ? 1.3 : 1) };
 }
 export function heroStats() {
   const st = lv('stable'), sm = lv('smith');
   const B = G.B || {};
-  return { spd: 13 * (1 + 0.07 * st) * (1 + 0.05 * perk('spd')) * (1 + (B.spd || 0) / 100), mag: (9 + 1.5 * st) * (1 + 0.2 * perk('mag')) * (1 + (B.mag || 0) / 100),
-    maxhp: Math.round(100 * (1 + 0.4 * sm) * (1 + (B.hp || 0) / 100) * (1 + 0.04 * (G.S.hlvl - 1))), armor: Math.min(0.5, 0.03 * sm) };
+  return { spd: 19 * (1 + 0.07 * st) * (1 + 0.05 * perk('spd')) * (1 + (B.spd || 0) / 100), mag: (9 + 1.5 * st) * (1 + 0.2 * perk('mag')) * (1 + (B.mag || 0) / 100),
+    maxhp: Math.round(240 * (1 + 0.4 * sm) * (1 + (B.hp || 0) / 100) * (1 + 0.04 * (G.S.hlvl - 1))), armor: Math.min(0.6, 0.1 + 0.035 * sm) };
 }
 export function castleStats() {
   const c = lv('castle');
   const r = G.S.ring, P = G.totalMax ? progress() : 0;
-  return { maxhp: Math.round(400 * (1 + 0.6 * c) * (1 + 0.15 * perk('fort')) * (1 + 0.45 * (r - 1)) * (1 + 2.5 * P)), dmg: 10 * (1 + 0.7 * c) * (1 + 0.3 * (r - 1)) * (1 + 4 * P), rate: 1.5 + 0.12 * c, range: 44 };
+  return { maxhp: Math.round(220 * (1 + 0.6 * c) * (1 + 0.15 * perk('fort')) * (1 + 0.45 * (r - 1)) * (1 + 2.5 * P)), dmg: 5 * (1 + 0.7 * c) * (1 + 0.3 * (r - 1)) * (1 + 4 * P), rate: 1.2 + 0.1 * c, range: 40 };
 }
 export function towerStats(p) {
   const T = TT[p.tt], l = Math.max(1, p.l);
@@ -148,8 +150,9 @@ export function stormStats() {
   const s = lv('shrine'), W = weapon();
   return { cd: 28 * (1 - 0.045 * s) * (1 - 0.06 * perk('storm')), n: 16 + 4 * s, dmg: W.dmg * W.rate * (W.pellets || 1) * 0.8 * (1 + 0.15 * s) };
 }
-export function threat() { const P = progress(), r = G.S.ring; return { hp: (1 + 0.3 * (r - 1)) * (1 + 20 * Math.pow(P, 1.5)) * (1 + 0.35 * (G.S.prestige || 0)), dmg: (1 + 0.25 * (r - 1)) * (1 + 5 * P) }; }
-function totalIncome() { let s = 0; for (const p of G.pads) if (p.kind === 'mine' && p.l > 0 && padVisible(p)) s += mineRate(p); return s; }
+export function threat() { const P = progress(), r = G.S.ring; return { hp: 1.25 * (1 + 0.3 * (r - 1)) * (1 + 20 * Math.pow(P, 1.5)) * (1 + 0.35 * (G.S.prestige || 0)), dmg: 1.4 * (1 + 0.25 * (r - 1)) * (1 + 5 * P) }; }
+function totalIncome() { let s = 0; for (const p of G.pads) if (p.kind === 'mine' && p.l > 0 && !p.down && padVisible(p)) s += mineRate(p); return s; }
+export function recalcIncome() { G.income = totalIncome(); }
 export function earnRate() { return Math.max(2, G.S.ern || 2); }
 export function minRemaining() {
   let best = null, bc = 1e18;
@@ -175,7 +178,7 @@ export function initGame(save) {
   G.enemies = []; G.soldiers = []; G.proj = []; G.eproj = []; G.drops = []; G.chests = [];
   G.events = []; G.time = 0; G.over = false; G.chestT = 25; G.stormCd = 0; G.kingActive = false;
   G.padT = 0; G.curPad = null; G.tod = G.S.tod || 0.3; G.combo = { n: 0, t: 0 }; G.ab = { charge: 0, slam: 0, cry: 0 }; G.cryT = 0; G.tele = []; G.loot = [];
-  DF.initDirector(); DF.initDefense();
+  DF.initDirector(); DF.initDefense(); initDay(); G.giants = []; G.lostHero = G.lostCastle = false; if (!G.S.lives) G.S.lives = { hero: LIVES, castle: LIVES };
   refreshCostMul();
   ensureState(); recalcBonus(); resetEvIdx();
   rebuildArmy(true);
@@ -197,9 +200,9 @@ function slotPos(i) { const ring = Math.floor(i / 8), a = (i % 8) / 8 * Math.PI 
 
 /* ---------------- spatial grid ---------------- */
 const CELL = 10; const grid = new Map();
-function gridBuild() { grid.clear(); for (const e of G.enemies) { if (e.dead) continue; const k = (((e.x + 400) / CELL) | 0) * 4096 + (((e.z + 400) / CELL) | 0); let a = grid.get(k); if (!a) { a = []; grid.set(k, a); } a.push(e); } }
+function gridBuild() { grid.clear(); for (const e of G.enemies) { if (e.dead) continue; const k = (((e.x + 1000) / CELL) | 0) * 4096 + (((e.z + 1000) / CELL) | 0); let a = grid.get(k); if (!a) { a = []; grid.set(k, a); } a.push(e); } }
 export function query(x, z, r, cb) {
-  const x0 = ((x - r + 400) / CELL) | 0, x1 = ((x + r + 400) / CELL) | 0, z0 = ((z - r + 400) / CELL) | 0, z1 = ((z + r + 400) / CELL) | 0;
+  const x0 = ((x - r + 1000) / CELL) | 0, x1 = ((x + r + 1000) / CELL) | 0, z0 = ((z - r + 1000) / CELL) | 0, z1 = ((z + r + 1000) / CELL) | 0;
   for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) { const a = grid.get(gx * 4096 + gz); if (a) for (const e of a) if (!e.dead && cb(e) === true) return; }
 }
 function nearest(x, z, range, airOk = true) { let best = null, bd = range * range; query(x, z, range, e => { if (e.air && !airOk) return; const d = d2(x, z, e.x, e.z); if (d < bd) { bd = d; best = e; } }); return best; }
@@ -211,12 +214,17 @@ export function pickType() {
   for (const k of ETYPES) { const T = ET[k]; if (T.ring <= G.S.ring && T.w > 0) { pool.push(k); tw += T.w; } }
   let r = Math.random() * tw; for (const k of pool) { r -= ET[k].w; if (r <= 0) return k; } return 'grunt';
 }
+// carrots arm themselves better as your defences grow: club, axe, sword, spear, battle axe, flaming blade
+export function carrotArms() { const s = DF.fenceLvl() + lv('traps') + lv('bombs') + (G.S.ring - 1) * 2; return Math.min(5, Math.floor(s / 6)); }
 export function spawnEnemy(k, ang, extra) {
   const T = ET[k], th = threat(), R = RINGS[G.S.ring] + 8;
   let hp = T.hp * th.hp; if (k === 'king') hp = T.hp * (1 + 3 * progress());
   const e = { k, T, x: Math.cos(ang) * R, z: Math.sin(ang) * R, hp, max: hp, spd: T.spd * rand(0.9, 1.1), dmg: T.dmg * th.dmg, sz: T.sz, r: T.sz * 0.9,
     air: !!T.air, face: ang + Math.PI, tgt: null, retT: 0, acd: rand(0.3, 1), slowT: 0, slowA: 0, burnT: 0, burn: 0, hitT: 0, anim: rand(0, 6), dead: false, healT: 2, raid: false };
   Object.assign(e, extra || {});
+  if (!(T.air || T.nest || T.golden || T.bomb || T.split || k === 'ram' || k === 'catapult' || k === 'king')) { const ct = carrotArms(); e.wt = Math.max(0, ct - (!T.boss && Math.random() < 0.4 ? 1 : 0)); e.dmg *= 1 + 0.12 * e.wt; }
+  if (e.rboost) { const m = G.raid && G.raid.blood ? 1.35 : 1; e.hp = e.max = e.hp * 1.25 * m; e.dmg *= 1.5 * m; e.blood = G.raid && G.raid.blood; }
+  if (T.nest) { e.hp = e.max = T.hp * th.hp * (1 + 0.4 * (G.S.ring - 1)); e.spawnT = 2; }
   G.enemies.push(e); return e;
 }
 /* ---------------- combat ---------------- */
@@ -240,11 +248,15 @@ function kill(e) {
   if (Math.random() < lootCh) { const r = rollRarity(e.k === 'king' ? 4 : e.T.boss ? 3 : 0, G.B.luck || 0); G.loot.push({ it: makeItem(r), x: e.x, z: e.z, t: 0 }); if (e.T.boss) G.loot.push({ it: makeItem(rollRarity(2, G.B.luck || 0)), x: e.x + 2, z: e.z + 1, t: 0 }); }
   const th = threat(); let val = e.T.coin * Math.pow(th.hp, 0.35) * (1 + 0.1 * perk('gold')) * (1 + (G.B.coin || 0) / 100) * comboCoinMul(); if (e.k === 'king') val = e.T.coin;
   val = Math.max(1, Math.round(val));
+  if (e.loot) { val += Math.round(e.loot); emit('toast', { text: '💰 Got back ' + Math.round(e.loot) + ' stolen coins!' }); }
   const pieces = Math.min(e.T.boss ? 24 : val > 30 ? 4 : val > 6 ? 3 : val > 2 ? 2 : 1, val);
   for (let i = 0; i < pieces; i++) { const a = Math.random() * 6.28, s = rand(3, 9); G.drops.push({ x: e.x, z: e.z, y: 1 + (e.air ? 4 : 0), vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: rand(6, 11), v: Math.floor(val / pieces) + (i < val % pieces ? 1 : 0), t: 0 }); }
   emit('kill', { x: e.x, z: e.z, y: e.air ? 4 : 0, sz: e.sz, col: e.col || e.T.col, boss: !!e.T.boss, face: e.face });
   if (e.T.boss) { S.st.bosses++; S.gems += e.k === 'king' ? 300 : 20; spawnChest(e.x, e.z, true);
     if (e.k === 'king') { S.kingBeaten = true; G.kingActive = false; emit('victory', {}); emit('checkpoint', { auto: true }); } else emit('banner', { icon: '💀', title: 'Boss defeated!', sub: '+20 💎 and a golden chest' }); }
+  if (e.T.golden) { S.gems += 12; S.st.golden = (S.st.golden || 0) + 1; emit('banner', { icon: '🥕', title: 'Golden Carrot caught!', sub: '+12 💎 and a pile of gold', small: true }); }
+  if (e.T.nest) { S.gems += 6; S.st.nests = (S.st.nests || 0) + 1; spawnChest(e.x, e.z, Math.random() < 0.4); emit('banner', { icon: '🕳️', title: 'Carrot nest destroyed!', sub: '+6 💎 and a chest', small: true }); }
+  if (e.k === 'bounty') { S.gems += 15; S.st.bounties = (S.st.bounties || 0) + 1; emit('banner', { icon: '🎯', title: 'Bounty collected!', sub: '+15 💎', small: true }); }
   if (e.T.split) for (let i = 0; i < 3; i++) spawnEnemy('runner', 0, { x: e.x + rand(-2, 2), z: e.z + rand(-2, 2), raid: e.raid, wild: e.wild, home: e.home, hp: ET.runner.hp * threat().hp * 1.4, max: ET.runner.hp * threat().hp * 1.4 });
   if (e.T.bomb) explodeBomb(e);
 }
@@ -254,12 +266,35 @@ function explodeBomb(e) {
   if (!h.dead && d2(h.x, h.z, e.x, e.z) < r2) hurtHero(e.dmg);
   for (const s of G.soldiers) if (!s.dead && d2(s.x, s.z, e.x, e.z) < r2) hurtSoldier(s, e.dmg);
   if (d2(0, 0, e.x, e.z) < (11 + 4) ** 2) hurtCastle(e.dmg);
-  if (G.def && DF.fenceUp()) for (const sg of G.def.segs) if (!sg.dead && d2(sg.x, sg.z, e.x, e.z) < 64) DF.hitSeg(sg.i, e.dmg * 2.5);
-  for (const p of G.pads) if (p.kind === 'tower' && p.l && !p.down && d2(p.x, p.z, e.x, e.z) < 64) DF.hitTower(p, e.dmg * 2.5);
+  if (G.def && DF.fenceUp()) for (const sg of G.def.segs) if (!sg.dead && d2(sg.x, sg.z, e.x, e.z) < 80) DF.hitSeg(sg, e.dmg * 2.5);
+  hitStructsAt(e.x, e.z, 8, e.dmg * 2.5);
 }
-function hurtHero(d) { const h = G.hero, hs = heroStats(); if (h.dead || h.inv > 0) return; h.hp -= d * (1 - hs.armor); h.hurtT = 0; emit('heroHurt', {}); if (h.hp <= 0) { h.hp = 0; h.dead = true; h.respT = 4; emit('heroDown', {}); } }
+function hitStructsAt(x, z, r, dmg) {
+  for (const p of G.pads) if ((p.kind === 'tower' || p.kind === 'mine') && p.l && !p.down && d2(p.x, p.z, x, z) < r * r) DF.hitStru(p, dmg);
+  if (G.def) for (const h of G.def.huts) if (!h.down && d2(h.x, h.z, x, z) < r * r) DF.hitStru(h, dmg);
+}
+/* ---------------- lives: 3 hero deaths or 3 castle falls ends the kingdom ---------------- */
+function lives() { const S = G.S; if (!S.lives) S.lives = { hero: LIVES, castle: LIVES }; return S.lives; }
+export function livesInfo() { return lives(); }
+export function continueCost() { return CONTINUE_GEMS * G.S.ring; }
+function gameOver(why) { G.over = true; G.overWhy = why; emit('gameOver', { why }); }
+export function continueGame(free) {
+  const c = continueCost(); if (!free && G.S.gems < c) return false; if (!free) G.S.gems -= c;
+  G.S.lives = { hero: LIVES, castle: LIVES }; G.over = false; G.S.continues = (G.S.continues || 0) + 1;
+  const h = G.hero, hs = heroStats(); h.dead = false; h.hp = hs.maxhp; h.x = 0; h.z = 14; h.inv = 3;
+  G.castle.hp = castleStats().maxhp; DF.castleLastStand(); emit('continued', {}); return true;
+}
+// carrots that get past the inner wall raid the treasury: up to 20% of your coins per raid. Kill them to get it back.
+function stealCoins(e) {
+  const S = G.S; if (G.dungeon) return; if (!G.theft || G.time - G.theft.t > 240) G.theft = { t: G.time, cap: S.coins * 0.2, got: 0 };
+  const T = G.theft, amt = Math.min(T.cap - T.got, Math.max(1, S.coins * 0.004 * (e.T.boss ? 5 : 1))); if (amt < 1) return;
+  S.coins -= amt; T.got += amt; e.loot = (e.loot || 0) + amt; S.st.stolen = (S.st.stolen || 0) + amt;
+  if (G.time - (G.theftWarnT || -99) > 15) { G.theftWarnT = G.time; emit('banner', { icon: '💰', title: 'THIEVES IN THE CASTLE!', sub: 'Carrots broke through and are stealing your gold. Kill them to win it back!', small: true }); emit('alarm', { x: 0, z: 0 }); }
+  emit('steal', { x: e.x, z: e.z, v: amt });
+}
+function hurtHero(d) { const h = G.hero, hs = heroStats(); if (h.dead || h.inv > 0) return; h.hp -= d * (1 - hs.armor); h.hurtT = 0; emit('heroHurt', {}); if (h.hp <= 0) { h.hp = 0; h.dead = true; h.respT = 4; if (G.dungeon) { emit('heroDown', { left: lives().hero }); return; } const L = lives(); L.hero--; G.lostHero = true; emit('heroDown', { left: L.hero }); if (L.hero <= 0) gameOver('hero'); } }
 function hurtSoldier(s, d) { s.hp -= d; if (s.hp <= 0) { s.dead = true; s.respT = 9; emit('soldierDown', { x: s.x, z: s.z }); } }
-function hurtCastle(d) { const c = G.castle; c.hp -= d; c.hurtT = 0; emit('castleHurt', {}); if (c.hp <= 0 && !G.over) { c.hp = 0; G.over = true; emit('defeat', {}); } }
+function hurtCastle(d) { const c = G.castle; if (c.fallT > 0) return; c.hp -= d; c.hurtT = 0; emit('castleHurt', {}); if (c.hp <= 0 && !G.over) { c.hp = 0; const L = lives(); L.castle--; G.lostCastle = true; c.fallT = 2; DF.castleLastStand(); c.hp = castleStats().maxhp * 0.6; emit('castleFall', { left: L.castle }); if (L.castle <= 0) gameOver('castle'); } }
 
 function heroFire(dt) {
   const h = G.hero; if (h.dead) return;
@@ -287,6 +322,21 @@ function laserBeam(x, z, a, len, dmg, src) {
   const ex = x + Math.cos(a) * len, ez = z + Math.sin(a) * len, dx = ex - x, dz = ez - z, L2 = dx * dx + dz * dz;
   const mx = (x + ex) / 2, mz = (z + ez) / 2;
   query(mx, mz, len / 2 + 3, e => { let t = ((e.x - x) * dx + (e.z - z) * dz) / L2; if (t < 0 || t > 1) return; const px = x + dx * t, pz = z + dz * t; if (d2(px, pz, e.x, e.z) < (e.r + 0.8) ** 2) damage(e, dmg, true, src); });
+}
+// riding into a wall: ground mounts leap over it automatically, flying mounts simply fly above
+function vaultWalls(ox, oz) {
+  const h = G.hero; if (G.dungeon || !G.def || !DF.fenceUp() || h.vaultT > 0) return;
+  if ((MOUNTS[G.S.mount || 'horse'] || {}).fly) return;
+  const r0 = Math.hypot(ox, oz), r1 = Math.hypot(h.x, h.z);
+  for (const L of G.def.layers) { const band = L.th * 0.5 + 2.2;
+    const into = (r0 > L.R + band && r1 <= L.R + band) || (r0 < L.R - band && r1 >= L.R - band); if (!into) continue;
+    const a = Math.atan2(h.z, h.x), s = L.segs[((Math.round(a / L.A) % L.n) + L.n) % L.n]; if (s.dead || s.gate) continue;
+    h.vaultT = h.vaultMax = 0.55; h.vaultH = 3 + 4.2 * L.sc; h.inv = Math.max(h.inv || 0, 0.6); emit('vault', { x: h.x, z: h.z }); return; }
+}
+// recall horn: blow it to ride back to the castle in an instant
+export function useHorn() {
+  const h = G.hero; if (h.dead || G.over || G.dungeon || (G.hornCd || 0) > 0) return false;
+  G.hornCd = 75; emit('hornOut', { x: h.x, z: h.z }); h.x = 0; h.z = 14; h.inv = 1.5; for (const s of G.soldiers) { s.x = rand(-4, 4); s.z = 12 + rand(0, 4); } emit('hornIn', {}); return true;
 }
 export function useStorm() {
   if (G.stormCd > 0 || G.hero.dead || G.over) return false;
@@ -396,6 +446,8 @@ function updateEnemies(dt) {
     if (e.burnT > 0) { e.burnT -= dt; e.hp -= e.burn * dt; if (e.hp <= 0) { kill(e); continue; } }
     if (e.stunT > 0) { e.stunT -= dt; e.vx = e.vz = 0; continue; }
     if (e.T.boss && bossAI(e, dt)) { e.vx = e.vz = 0; continue; }
+    if (e.T.nest) { e.spawnT -= dt; if (e.spawnT <= 0) { e.spawnT = 5; if (d2(e.x, e.z, h.x, h.z) < 70 * 70 && G.enemies.length < 560) { for (let i = 0; i < 2 + Math.floor(G.S.ring / 3); i++) spawnEnemy(pickType(), 0, { x: e.x + rand(-4, 4), z: e.z + rand(-4, 4), wild: true, home: { x: e.x, z: e.z }, hunt: 6, emT: 0.4 }); emit('nestPuff', { x: e.x, z: e.z }); } } e.vx = e.vz = 0; continue; }
+    if (e.T.golden || e.k === 'bounty') { const dh = d2(e.x, e.z, h.x, h.z); if (!h.dead && dh < 28 * 28) { const a = Math.atan2(e.z - h.z, e.x - h.x) + Math.sin(e.anim * 2) * 0.6, sp = e.spd * dt; const ox = e.x, oz = e.z; e.x += Math.cos(a) * sp; e.z += Math.sin(a) * sp; const R = RINGS[G.S.ring] - 4, rr = Math.hypot(e.x, e.z); if (rr > R) { e.x *= R / rr; e.z *= R / rr; } e.face = a; e.vx = (e.x - ox) / dt; e.vz = (e.z - oz) / dt; if (e.k === 'bounty' && dh < 9 * 9) { e.acd -= dt; if (e.acd <= 0) { e.acd = 1; hurtHero(e.dmg); } } continue; } }
     if (e.T.heal) { e.healT -= dt; if (e.healT <= 0) { e.healT = 2.4; emit('heal', { x: e.x, z: e.z }); query(e.x, e.z, 9, o => { if (o !== e && d2(o.x, o.z, e.x, e.z) < 81) o.hp = Math.min(o.max, o.hp + o.max * 0.1); }); } }
     // targeting: units nearby first, then defences in the way, then the castle
     e.retT -= dt;
@@ -405,12 +457,14 @@ function updateEnemies(dt) {
         const ag = e.T.ranged ? 20 : e.hunt ? 70 : e.wild ? 16 : 8; let bd = ag * ag;
         if (!h.dead && !(e.wild && G.dungeon)) { const d = d2(e.x, e.z, h.x, h.z); if (d < bd) { bd = d; e.tgt = h; } }
         if (!e.hunt) for (const s of G.soldiers) { if (s.dead) continue; const d = d2(e.x, e.z, s.x, s.z); if (d < bd) { bd = d; e.tgt = s; } }
-        if (!e.tgt && !e.wild) e.stru = DF.towerNear(e);
+        if (G.giants && !e.wild) for (const g of G.giants) { if (g.dead) continue; const d = d2(e.x, e.z, g.x, g.z); if (d < Math.max(bd, 14 * 14)) { bd = d; e.tgt = g; } }
+        if (!e.tgt && !e.wild) e.stru = DF.struNear(e);
         if (e.hunt && !e.tgt) e.hunt = 0;
       }
     }
     let tg = e.tgt; if (tg && tg.dead) { tg = e.tgt = null; }
     if (e.stru && (e.stru.down || !e.stru.l)) e.stru = null;
+    if (e.k === 'saboteur' && !tg) { tg = null; }
     if (!tg && G.dungeon && !h.dead) tg = h;
     let tx, tz, reach, mode;
     if (tg) { tx = tg.x; tz = tg.z; reach = e.T.ranged ? e.T.ranged : e.r + 1.3; mode = 1; }
@@ -418,28 +472,30 @@ function updateEnemies(dt) {
     else if (e.wild && e.home) { e.wT = (e.wT || 0) - dt; if (e.wT <= 0 || e.wx === undefined) { e.wT = rand(2.5, 5.5); const a = rand(0, 6.28), dd = rand(2, 13); e.wx = e.home.x + Math.cos(a) * dd; e.wz = e.home.z + Math.sin(a) * dd; } tx = e.wx; tz = e.wz; reach = 0.8; mode = 4; }
     else { tx = 0; tz = 0; reach = e.T.ranged ? Math.max(e.T.ranged, 10 + e.r) : 9.5 + e.r; mode = 3; }
     const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz) || 1;
-    const ox = e.x, oz = e.z; let seg = -1;
+    const ox = e.x, oz = e.z; let seg = null;
     if (d > reach) {
       const sp = e.spd * (e.slowT > 0 ? 1 - e.slowA : 1) * (mode === 4 ? 0.45 : 1) * dt;
       let nx = e.x + dx / d * sp, nz = e.z + dz / d * sp;
       if (!e.air && segs) { seg = DF.fenceBlock(e, nx, nz);
-        if (seg >= 0) { const br = DF.breachNear(seg);
-          if (br >= 0) { const cr = Math.hypot(e.x, e.z), ca = Math.atan2(e.z, e.x); let da = br * DF.SEG_A - ca; da = Math.atan2(Math.sin(da), Math.cos(da)); const na = ca + Math.sign(da) * Math.min(Math.abs(da), sp / Math.max(cr, 1)); nx = Math.cos(na) * cr; nz = Math.sin(na) * cr; seg = -1; }
+        if (seg && mode === 4) { e.wT = 0; nx = e.x; nz = e.z; seg = null; }
+        else if (seg) { const br = DF.breachNear(seg);
+          if (br) { const cr = Math.hypot(e.x, e.z), ca = Math.atan2(e.z, e.x); let da = br.a - ca; da = Math.atan2(Math.sin(da), Math.cos(da)); const na = ca + Math.sign(da) * Math.min(Math.abs(da), sp / Math.max(cr, 1)); nx = Math.cos(na) * cr; nz = Math.sin(na) * cr; seg = null; }
           else { nx = e.x; nz = e.z; } } }
       e.x = nx; e.z = nz; e.face = Math.atan2(dz, dx);
     }
-    if (seg >= 0 || (d <= reach && mode !== 4)) {
-      if (seg >= 0) { const out = Math.hypot(e.x, e.z) >= FENCE_R; e.face = out ? Math.atan2(-e.z, -e.x) : Math.atan2(e.z, e.x); } else e.face = Math.atan2(dz, dx);
+    if (seg || (d <= reach && mode !== 4)) {
+      if (seg) { const out = Math.hypot(e.x, e.z) >= seg.L.R; e.face = out ? Math.atan2(-e.z, -e.x) : Math.atan2(e.z, e.x); } else e.face = Math.atan2(dz, dx);
       e.acd -= dt;
       if (e.acd <= 0) {
         e.acd = e.T.ranged ? 1.6 : 1.0; e.atk = 0.25;
         if (e.T.bomb) { e.hp = 0; kill(e); continue; }
         const sd = e.dmg * (e.T.siege || 1);
-        if (seg >= 0) { const sg = segs[seg]; if (e.T.ranged) seedAt(e, sg.x, sg.z, 0, () => DF.hitSeg(seg, sd)); else DF.hitSeg(seg, sd); }
-        else if (mode === 2) { const p = e.stru; if (e.T.ranged) seedAt(e, p.x, p.z, 0, () => DF.hitTower(p, sd)); else DF.hitTower(p, sd); }
+        if (seg) { const sg = seg; if (e.T.ranged) seedAt(e, sg.x, sg.z, 0, () => DF.hitSeg(sg, sd)); else DF.hitSeg(sg, sd); }
+        else if (mode === 2) { const p = e.stru; if (e.T.ranged) seedAt(e, p.x, p.z, 0, () => DF.hitStru(p, sd)); else DF.hitStru(p, sd); }
         else if (e.T.ranged) { const a = Math.atan2(dz, dx); G.eproj.push({ x: e.x, z: e.z, y: 1.6, vx: Math.cos(a) * 22, vz: Math.sin(a) * 22, dmg: e.dmg, life: 1.4 }); }
-        else if (mode === 3) hurtCastle(e.dmg);
+        else if (mode === 3) { hurtCastle(e.dmg); stealCoins(e); }
         else if (tg === h) hurtHero(e.dmg);
+        else if (tg.giant) DF.hurtGiant(tg, e.dmg * (e.T.siege || 1));
         else hurtSoldier(tg, e.dmg);
       }
     }
@@ -501,7 +557,7 @@ export function levelUp(p) {
   p.l++; p.paid = 0; S.st.upgrades++; if (p.kind === 'tower') S.st.towerUps++;
   syncPads(); emit('levelup', { pad: p, before });
   switch (p.kind) {
-    case 'expand': S.ring++; S.gems += 25; emit('banner', { icon: '🚩', title: 'New land: ' + BIOMES[S.ring].name, sub: 'New towers, mines and stronger carrots ahead! +25 💎' }); emit('expand', { ring: S.ring }); emit('checkpoint', { auto: true });
+    case 'expand': S.ring++; S.gems += 25; emit('banner', { icon: '🚩', title: 'New land: ' + BIOMES[S.ring].name, sub: 'New towers, mines and stronger carrots ahead! +25 💎' }); emit('expand', { ring: S.ring }); DF.buildLayers(); emit('checkpoint', { auto: true });
       if (S.ring === 6 || S.ring === 2 || S.ring === 4) {} break;
     case 'king': G.kingActive = true; spawnEnemy('king', -Math.PI / 2, { x: 0, z: -150, bk: 8, bt: 3, emT: 1 }); for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + rand(-0.5, 0.5); spawnEnemy('golem', 0, { x: Math.cos(a) * 160, z: Math.sin(a) * 160, emT: 0.8 }); } emit('banner', { icon: '👑', title: 'The Carrot King awakens!', sub: 'Defeat him to save the kingdom' }); break;
     case 'armory': { const W = weapon(); if (W.tier !== oldW) emit('banner', { icon: W.icon, title: 'NEW WEAPON: ' + W.name + '!', sub: 'Your knight is way stronger now' }); break; }
@@ -512,7 +568,7 @@ export function levelUp(p) {
     case 'tower': p.down = false; p.reT = 0; p.hp = p.hpMax = DF.towerMax(p); if (before === 0) emit('banner', { icon: TT[p.tt].icon, title: TT[p.tt].name + ' built!', sub: 'Stand on its pad again to upgrade it', small: true }); else if (p.l === 10) emit('banner', { icon: '⭐', title: TT[p.tt].name + ' MAXED!', sub: '', small: true }); break;
     case 'mine': if (before === 0) emit('banner', { icon: '⛏️', title: 'Gold mine opened!', sub: 'Earns coins all the time', small: true }); break;
     case 'fence': if (before === 0) emit('banner', { icon: '🧱', title: 'Palisade built!', sub: 'Carrots must break the walls before they reach the castle' }); else if (p.l === 4) emit('banner', { icon: '🧱', title: 'Stone Walls!', sub: 'Much tougher walls', small: true }); else if (p.l === 7) emit('banner', { icon: '🧱', title: 'Iron Bastion!', sub: 'Spiked walls with iron plates', small: true }); else if (p.l === 10) emit('banner', { icon: '🏯', title: 'Golden Fortress!', sub: 'The strongest walls in the land', small: true });
-      for (const sg of G.def.segs) { sg.dead = false; sg.reT = 0; } DF.refreshDefense(true); break;
+      for (const sg of G.def.segs) { sg.dead = false; sg.reT = 0; } if (before === 0) DF.buildLayers(); DF.refreshDefense(true); break;
     case 'traps': if (before === 0) emit('banner', { icon: '🪤', title: 'Spring traps armed!', sub: 'Carrots that break in get launched into the sky' }); break;
     case 'bombs': if (before === 0) emit('banner', { icon: '💣', title: 'Bomb field planted!', sub: 'Hidden bombs blow up carrots inside the walls' }); break;
   }
@@ -540,7 +596,7 @@ function updateDrops(dt) {
     if (d < 1.8 && c.t > 0.25) { c.got = true; G.S.coins += c.v; G.S.st.coinsEarned += c.v; if (!c.bonus) G.baseEarned = (G.baseEarned || 0) + c.v; emit('coin', { v: c.v }); }
   }
   G.drops = G.drops.filter(c => !c.got);
-  G.chestT -= dt;
+  G.chestT -= dt * (isNightTod(G.tod) ? 0.25 : 1);
   if (G.chestT <= 0) { G.chestT = rand(45, 75); if (G.chests.length < 3) { const h0 = G.hero; let cx = 0, cz = 0; for (let t = 0; t < 10; t++) { const a = rand(0, 6.28), r = rand(25, 70); cx = h0.x + Math.cos(a) * r; cz = h0.z + Math.sin(a) * r; const R0 = Math.hypot(cx, cz); if (R0 < RINGS[G.S.ring] - 6 && R0 > 20) break; const k = (RINGS[G.S.ring] - 8) / Math.max(1, R0); cx *= k; cz *= k; } spawnChest(cx, cz, Math.random() < 0.15); emit('toast', { text: '🎁 A treasure chest appeared!' }); } }
   for (const c of G.chests) {
     c.t += dt;
@@ -603,7 +659,7 @@ function updateTutorial() {
 export function update(dt) {
   if (G.over) return;
   G.time += dt; G.S.time += dt; G.frame = (G.frame || 0) + 1;
-  if (!G.dungeon) { G.tod = (G.tod + dt / DAY_LEN) % 1; G.S.tod = G.tod; }
+  if (!G.dungeon) { G.tod = (G.tod + dt * todRate(G.tod)) % 1; G.S.tod = G.tod; }
   if (G.combo.n) { G.combo.t -= dt; if (G.combo.t <= 0) { G.combo.n = 0; } }
   if (G.cryT > 0) G.cryT -= dt;
   for (const k in G.ab) if (G.ab[k] > 0) G.ab[k] -= dt;
@@ -611,14 +667,22 @@ export function update(dt) {
   if (h.inv > 0) h.inv -= dt;
   if (h.dashT > 0 || h.jumpT > 0) { moveSpecial(dt); }
   // hero
-  if (h.dead) { h.respT -= dt; if (h.respT <= 0) { h.dead = false; h.hp = hs.maxhp; h.x = 0; h.z = 14; emit('heroUp', {}); } }
+  if (G.castle.fallT > 0) G.castle.fallT -= dt;
+  if (h.dead) { h.respT -= dt; if (h.respT <= 0 && !G.over) { h.dead = false; h.hp = hs.maxhp; h.x = 0; h.z = 14; h.inv = 2; emit('heroUp', {}); } }
   else if (!(h.dashT > 0 || h.jumpT > 0)) {
     let mx = G.joy.x, mz = G.joy.z; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
     h.moving = ml > 0.1;
-    if (h.moving) { h.x += mx * hs.spd * dt; h.z += mz * hs.spd * dt; h.face = Math.atan2(mz, mx); h.anim += dt; }
+    if (h.moving) { const ox = h.x, oz = h.z; h.x += mx * hs.spd * dt; h.z += mz * hs.spd * dt; h.face = Math.atan2(mz, mx); h.anim += dt; vaultWalls(ox, oz); }
     if (!G.dungeon) { const R = RINGS[G.S.ring] - 1.5, hr = Math.hypot(h.x, h.z); if (hr > R) { h.x *= R / hr; h.z *= R / hr; }
     if (hr < 10.5) { const k = 10.5 / Math.max(hr, 0.01); h.x *= k; h.z *= k; } }
     h.hurtT += dt; if (h.hurtT > 4) h.hp = Math.min(hs.maxhp, h.hp + hs.maxhp * 0.06 * dt);
+    // the healing fountain in the castle courtyard
+    if (Math.hypot(h.x, h.z) < 16) { if (h.hp < hs.maxhp) { h.hp = Math.min(hs.maxhp, h.hp + hs.maxhp * 0.18 * dt); G.healing = 0.3; } for (const s of G.soldiers) if (!s.dead) s.hp = Math.min(s.max, s.hp + s.max * 0.2 * dt); }
+  }
+  if (G.healing > 0) G.healing -= dt;
+  if (h.vaultT > 0) { h.vaultT -= dt; const f = 1 - Math.max(0, h.vaultT) / h.vaultMax; h.vy = Math.sin(f * Math.PI) * h.vaultH; if (h.vaultT <= 0) h.vy = 0; }
+  if (G.hornCd > 0) G.hornCd -= dt;
+  {
   }
   G.castle.hurtT += dt;
   gridBuild();
@@ -627,7 +691,7 @@ export function update(dt) {
   // castle defense
   const cs = castleStats(); G.castle.cd -= dt;
   if (G.castle.cd <= 0) { const tg = nearest(0, 0, cs.range); if (tg) { G.castle.cd = 1 / cs.rate; for (const sx of [-6, 6]) G.proj.push({ k: 'carrow', x: sx, z: -2, y: 12, tg, spd: 50, dmg: cs.dmg, life: 2 }); } }
-  if (G.castle.hurtT > 6) G.castle.hp = Math.min(cs.maxhp, G.castle.hp + cs.maxhp * 0.01 * dt);
+  if (G.castle.hurtT > 8) G.castle.hp = Math.min(cs.maxhp, G.castle.hp + cs.maxhp * (G.raid ? 0.003 : 0.02) * dt);
   if (!G.dungeon) updatePads(dt);
   updateSoldiers(dt);
   if (!G.dungeon) { DF.updateDirector(dt); DF.updateDefense(dt); }
@@ -636,6 +700,7 @@ export function update(dt) {
   updateDrops(dt);
   updateTele(dt);
   contentUpdate(dt);
+  updateDay(dt);
   // mines
   G.mineT += dt; if (G.income > 0) { const g = G.income * dt; G.S.coins += g; G.S.st.coinsEarned += g; G.baseEarned = (G.baseEarned || 0) + g; }
   if (G.mineT > 4) { G.mineT = 0; for (const p of G.pads) if (p.kind === 'mine' && p.l && padVisible(p)) emit('mineTick', { pad: p, v: Math.round(mineRate(p) * 4) }); }
@@ -716,8 +781,8 @@ function updateTele(dt) {
   for (const t of G.tele) { t.t += dt; if (t.t < t.T) continue; t.done = true; if (t.k !== 'circle' || !t.dmg) continue;
     if (!h.dead && d2(h.x, h.z, t.x, t.z) < t.r * t.r) hurtHero(t.dmg);
     for (const s of G.soldiers) if (!s.dead && d2(s.x, s.z, t.x, t.z) < t.r * t.r) hurtSoldier(s, t.dmg);
-    if (G.def && DF.fenceUp()) for (const sg of G.def.segs) if (!sg.dead && d2(sg.x, sg.z, t.x, t.z) < (t.r + 2) ** 2) DF.hitSeg(sg.i, t.dmg);
-    for (const p of G.pads) if (p.kind === 'tower' && p.l && !p.down && d2(p.x, p.z, t.x, t.z) < (t.r + 2) ** 2) DF.hitTower(p, t.dmg);
+    if (G.def && DF.fenceUp()) for (const sg of G.def.segs) if (!sg.dead && d2(sg.x, sg.z, t.x, t.z) < (t.r + 2) ** 2) DF.hitSeg(sg, t.dmg);
+    hitStructsAt(t.x, t.z, t.r + 2, t.dmg);
     emit('explode', { x: t.x, z: t.z, r: t.r, col: t.meteor ? 0xff5a1a : 0xff8a4a }); }
   G.tele = G.tele.filter(t => !t.done);
 }

@@ -1,13 +1,14 @@
 // ===== Release B systems: story, dungeons, treasures, pets, mounts, skins, achievements, prestige, royal pass =====
 import { STORY, PETS, MOUNTS, SKINS, TSKINS, ACH, PASS, PASS_TIERS, PASS_XP, PASS_DAYS, PASS_DAILY, PASS_WEEKLY } from './data2.js';
 import { RINGS, BOSSES } from './data.js';
+import { isNightTod } from './data.js';
 import { G, earnRate, spawnEnemy, damage, progress, newSave, heroStats } from './logic.js';
 const heroMax = () => heroStats().maxhp;
 import { recalcBonus, makeItem, addItem, rollRarity } from './systems.js';
 
 const emit = (t, d) => G.events.push([t, d]);
 const rand = (a, b) => a + Math.random() * (b - a);
-export const ARENA = { x: 0, z: -900, r: 28 };
+export const ARENA = { x: 0, z: -1500, r: 28 };
 
 export function ensureState() {
   const S = G.S;
@@ -138,7 +139,7 @@ function nearHero(a0, a1) { const h = G.hero, lim = RINGS[G.S.ring] - 7; for (le
 function healHero(f) { const h = G.hero, m = heroMax(); h.hp = Math.min(m, h.hp + m * f); }
 /* ---------- treasure ---------- */
 function updateTreasure(dt) {
-  const h = G.hero; G.treasureT -= dt;
+  const h = G.hero; if (!isNightTod(G.tod)) G.treasureT -= dt * 1.4;
   if (G.treasureT <= 0) { G.treasureT = rand(100, 170); if (G.treasures.length < 2) { const p = nearHero(30, 80); G.treasures.push({ x: p[0], z: p[1], dig: 0 }); } }
   for (const t of G.treasures) {
     if (!h.dead && Math.hypot(t.x - h.x, t.z - h.z) < 2.6) { t.dig += dt; if (t.dig >= 1.2) { t.done = true; const S = G.S; const v = Math.round(earnRate() * 45); S.coins += v; S.st.treasures = (S.st.treasures || 0) + 1; let extra = ''; if (Math.random() < 0.35) { S.gems += 10; extra = ' +10 💎'; } if (Math.random() < 0.2) addItem(makeItem(rollRarity(2, G.B.luck || 0))); emit('treasure', { x: t.x, z: t.z, v, extra }); addPassXP(25); } }
@@ -162,7 +163,7 @@ function updatePet(dt) {
 function updatePortal(dt) {
   if (G.dungeon) return;
   if (G.portal) { G.portal.t -= dt; if (G.portal.t <= 0) { G.portal = null; return; } const h = G.hero; if (!h.dead && !G.raid && Math.hypot(G.portal.x - h.x, G.portal.z - h.z) < 3) startDungeon(); return; }
-  if (G.raid) return; G.portalT -= dt;
+  if (G.raid || isNightTod(G.tod)) return; G.portalT -= dt * 1.3;
   if (G.portalT <= 0) { G.portalT = rand(180, 260); const p = nearHero(35, 75); G.portal = { x: p[0], z: p[1], t: 100 }; emit('toast', { text: '🌀 A dungeon portal opened! Ride into it for epic loot' }); emit('portal', {}); }
 }
 /* ---------- per-frame hook (called from logic.update) ---------- */

@@ -2,11 +2,13 @@
 // World units are roughly meters. Castle sits at (0,0).
 
 // v4: lands are huge now. Each unlock opens a wide new region around the kingdom.
-export const RINGS = [0, 72, 120, 172, 228, 288, 352, 420, 492];
+// v5: every land is much bigger (about 2.5x the old kingdom area)
+export const RINGS = [0, 118, 200, 285, 375, 470, 570, 675, 790];
 export const MAX_RING = 8;
-export const WORLD_R = 492;   // edge of the last land
+export const WORLD_R = 790;   // edge of the last land
 export const CASTLE_R = 17;   // stone plaza around the keep
-export const FENCE_R = 33;    // palisade ring that protects the castle district
+export const FENCE_R = 64;    // inner city wall: keep, buildings and villager huts live inside
+export const WALL_LAST = 7;   // land borders 1..7 get walls, the last land stays open (giants guard it)
 
 export const BIOMES = [null,
   { name: 'Royal Meadow',     c1: 0x7cc04e, c2: 0x5fa83c, deco: ['tree', 'tree', 'bush', 'flowers', 'birch', 'rock'] },
@@ -33,6 +35,11 @@ export const ET = {
   ram:      { name: 'Ram Carrot',      hp: 160,  spd: 3.3,  dmg: 14, coin: 14,  sz: 1.5, ring: 2, w: 0.9, col: 0xc0561a, helmet: true, siege: 3 },
   golem:    { name: 'Root Golem',      hp: 400,  spd: 2.6,  dmg: 30, coin: 40,  sz: 2.4, ring: 7, w: 0.4, col: 0xb8501a, helmet: true, siege: 2 },
   boss:     { name: 'Raid Boss',       hp: 1500, spd: 2.8,  dmg: 40, coin: 250, sz: 3.2, ring: 99, w: 0, col: 0xe0401a, boss: true, siege: 3 },
+  catapult: { name: 'Catapult Carrot', hp: 70,   spd: 3.0,  dmg: 22, coin: 12,  sz: 1.35, ring: 3, w: 0.7, col: 0xd06a20, ranged: 30, lob: true, siege: 3 },
+  golden:   { name: 'Golden Carrot',   hp: 90,   spd: 8.5,  dmg: 3,  coin: 60,  sz: 1.0, ring: 1, w: 0, col: 0xffd23a, golden: true },
+  saboteur: { name: 'Spark Saboteur',  hp: 40,   spd: 9,    dmg: 2,  coin: 10,  sz: 0.85, ring: 1, w: 0, col: 0x5ad0ff, air: true },
+  nest:     { name: 'Carrot Nest',     hp: 600,  spd: 0,    dmg: 0,  coin: 90,  sz: 2.6, ring: 1, w: 0, col: 0x8a5a2a, nest: true },
+  bounty:   { name: 'Bounty Carrot',   hp: 700,  spd: 8,    dmg: 10, coin: 150, sz: 1.6, ring: 1, w: 0, col: 0xff3a6a, helmet: true },
   king:     { name: 'The Carrot King', hp: 30000, spd: 2.0, dmg: 80, coin: 5000, sz: 4.8, ring: 99, w: 0, col: 0xc0300a, boss: true, king: true },
 };
 export const ETYPES = Object.keys(ET);
@@ -109,8 +116,23 @@ export const CODES = {
 };
 
 /* ===== v3 additions ===== */
-export const DAY_LEN = 300;      // seconds for a full day/night cycle
-export const DUSK = 0.68;        // time of day when the night raid starts
+export const DAY_LEN = 900;      // a full day/night cycle every 15 minutes
+export const DUSK = 0.645;       // time of day when the night raid starts (just after sunset)
+export const DAY_SECS = 720;     // about 12 minutes of daylight ...
+export const NIGHT_SECS = 180;   // ... and a short, brutal 3 minute night
+export const NIGHT_A = 0.62, NIGHT_B = 0.97;   // tod span that counts as night (sunset to dawn)
+// how fast the clock runs at a given time of day (day is slow, night is fast)
+export function todRate(tod) { return (tod >= NIGHT_A && tod < NIGHT_B) ? (NIGHT_B - NIGHT_A) / NIGHT_SECS : (1 - (NIGHT_B - NIGHT_A)) / DAY_SECS; }
+// seconds until the clock reaches a target time of day (walks the day and night segments)
+export function todSecsTo(from, to) {
+  let t = ((from % 1) + 1) % 1, rem = (((to - t) % 1) + 1) % 1, s = 0, guard = 0;
+  while (rem > 1e-9 && guard++ < 8) { const night = t >= NIGHT_A && t < NIGHT_B; const end = night ? NIGHT_B : (t < NIGHT_A ? NIGHT_A : 1 + NIGHT_A);
+    const st = Math.min(end - t, rem); s += st / todRate(t); t = (t + st) % 1; rem -= st; }
+  return s;
+}
+export const isNightTod = tod => tod >= NIGHT_A + 0.04 && tod < NIGHT_B - 0.01;
+export const LIVES = 3;          // 3 hero deaths or 3 castle falls ends the kingdom
+export const CONTINUE_GEMS = 250; // x land number to keep playing
 
 export const RARITY = [
   { name: 'Common',    col: '#c8ccd4', hex: 0xc8ccd4, mult: 1,   affixes: 1, w: 60 },

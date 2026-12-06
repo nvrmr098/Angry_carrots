@@ -27,17 +27,17 @@ export function initExtras(_scene) {
   kingMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), emiMat(0xffd23a, 1.8)); kingMark.scale.set(0.6, 1.4, 0.6); scene.add(kingMark);
   // town houses (appear as the kingdom grows)
   const spots = []; let tries = 0;
-  while (spots.length < 16 && tries++ < 1500) { const a = Math.random() * 6.28, r = 19 + Math.random() * 7, x = Math.cos(a) * r, z = Math.sin(a) * r;
+  while (spots.length < 0 && tries++ < 1500) { const a = Math.random() * 6.28, r = 19 + Math.random() * 7, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (onRoad(x, z, 4.5) || (G.def && (G.def.traps.some(t => Math.hypot(t.x - x, t.z - z) < 3.5) || G.def.bombs.some(b => Math.hypot(b.x - x, b.z - z) < 3.5))) || G.pads.some(p => Math.hypot(p.x - x, p.z - z) < 8.5 || Math.hypot(p.dx - x, p.dz - z) < 6.5) || spots.some(s => Math.hypot(s.x - x, s.z - z) < 7) || Math.hypot(x - 5.5, z - 18.5) < 4) continue;
     spots.push({ x, z, ry: Math.atan2(-x, -z) }); }
   const roofs = [0xa8322a, 0x3a62c0, 0x6a4a2a, 0x2a8a5a, 0x8a3a8a], walls = [0xe8dcc0, 0xd8c8a8, 0xf0e8d8];
   spots.forEach((s, i) => { const m = new MkM(); house(m, 3.4 + (i % 3) * 0.5, 3, 3, walls[i % 3], roofs[i % 5]); if (i % 2) m.add('stone', cyl(0.35, 0.4, 1.8, 6), 0x8a857c, 1, 4.6, -0.6); const g = m.group(); g.position.set(s.x, 0, s.z); g.rotation.y = s.ry; g.visible = false; scene.add(g); townHouses.push(g); });
   // villagers
-  const vb = new Mk().add(new THREE.CapsuleGeometry(0.32, 0.6, 3, 8), 0xffffff, 0, 0.75, 0); villIM = new THREE.InstancedMesh(vb.geo(), MAT_S, 24); villIM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(72), 3);
-  villHead = new THREE.InstancedMesh(new Mk().add(sph(0.26, 1), 0xf0c8a0, 0, 1.55, 0).add(cone(0.32, 0.3, 8), 0x8a6a3a, 0, 1.82, 0).geo(), MAT_S, 24);
+  const vb = new Mk().add(new THREE.CapsuleGeometry(0.32, 0.6, 3, 8), 0xffffff, 0, 0.75, 0); villIM = new THREE.InstancedMesh(vb.geo(), MAT_S, 60); villIM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(180), 3);
+  villHead = new THREE.InstancedMesh(new Mk().add(sph(0.26, 1), 0xf0c8a0, 0, 1.55, 0).add(cone(0.32, 0.3, 8), 0x8a6a3a, 0, 1.82, 0).add(sph(0.05, 0), 0x1a1a1a, 0.22, 1.6, 0.09).add(sph(0.05, 0), 0x1a1a1a, 0.22, 1.6, -0.09).add(new THREE.CapsuleGeometry(0.07, 0.3, 3, 6), 0xf0c8a0, 0.05, 0.85, 0.36, 0.3, 0, 0).add(new THREE.CapsuleGeometry(0.07, 0.3, 3, 6), 0xf0c8a0, 0.05, 0.85, -0.36, -0.3, 0, 0).add(new THREE.CapsuleGeometry(0.09, 0.3, 3, 6), 0x4a3a2a, 0, 0.2, 0.12).add(new THREE.CapsuleGeometry(0.09, 0.3, 3, 6), 0x4a3a2a, 0, 0.2, -0.12).geo(), MAT_S, 60);
   villIM.castShadow = true; villIM.count = villHead.count = 0; scene.add(villIM); scene.add(villHead);
   const shirts = [0xc04a3a, 0x3a7ad0, 0x5aa04a, 0xd0a03a, 0x8a5ad0, 0xe0e0e0];
-  for (let i = 0; i < 24; i++) { const a = Math.random() * 6.28, r = 14 + Math.random() * 14; vill.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, tx: 0, tz: 0, w: 0, f: 0, ph: Math.random() * 6 }); villIM.setColorAt(i, new THREE.Color(shirts[i % shirts.length])); }
+  for (let i = 0; i < 60; i++) { const a = Math.random() * 6.28, r = 14 + Math.random() * 40; vill.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, tx: 0, tz: 0, w: 0, f: 0, ph: Math.random() * 6 }); villIM.setColorAt(i, new THREE.Color(shirts[i % shirts.length])); }
   // portal
   portalG = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.35, 10, 40), emiMat(0xb05aff, 2)); const core = new THREE.Mesh(new THREE.CircleGeometry(2.4, 40), new THREE.MeshBasicMaterial({ color: 0x7a2aff, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
@@ -108,10 +108,10 @@ export function syncExtras(dt, t, fogR, night) {
   kingG.rotation.z = Math.sin(t * 1.5) * 0.03;
   // town
   const nh = Math.min(townHouses.length, 2 + Math.floor(progress() * 16)); townHouses.forEach((g, i) => { if (i < nh && !g.visible) { g.visible = true; g.scale.setScalar(0.01); } if (g.visible && g.scale.x < 1) g.scale.setScalar(Math.min(1, g.scale.x + dt * 2)); });
-  const nv = Math.min(24, 4 + nh), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S1 = new V(1, 1, 1);
-  const danger = G.enemies.some(e => e.x * e.x + e.z * e.z < 40 * 40);
+  const nv = Math.min(60, 20 + Math.floor(progress() * 50)), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S1 = new V(1, 1, 1);
+  const danger = G.enemies.some(e => e.x * e.x + e.z * e.z < 66 * 66 && !e.wild);
   for (let i = 0; i < nv; i++) { const v = vill[i]; v.w -= dt;
-    if (v.w <= 0 || Math.hypot(v.tx - v.x, v.tz - v.z) < 0.5) { const a = Math.random() * 6.28, r = danger ? 12.5 : 14 + Math.random() * 14; v.tx = Math.cos(a) * r; v.tz = Math.sin(a) * r; v.w = 4 + Math.random() * 6; }
+    if (v.w <= 0 || Math.hypot(v.tx - v.x, v.tz - v.z) < 0.5) { const a = Math.random() * 6.28, r = danger ? 12.5 : 14 + Math.random() * 42; v.tx = Math.cos(a) * r; v.tz = Math.sin(a) * r; v.w = 4 + Math.random() * 6; }
     const dx = v.tx - v.x, dz = v.tz - v.z, d = Math.hypot(dx, dz), sp = (danger ? 7 : 2.2) * dt; if (d > 0.1) { v.x += dx / d * Math.min(sp, d); v.z += dz / d * Math.min(sp, d); v.f = Math.atan2(dz, dx); }
     const bob = Math.abs(Math.sin(t * 8 + v.ph)) * 0.15; Q.setFromEuler(E.set(0, -v.f, 0)); M4.compose(new V(v.x, bob, v.z), Q, S1); villIM.setMatrixAt(i, M4); villHead.setMatrixAt(i, M4); }
   villIM.count = villHead.count = G.dungeon ? 0 : nv; villIM.instanceMatrix.needsUpdate = villHead.instanceMatrix.needsUpdate = true;
