@@ -28,7 +28,7 @@ while (G.S.time < HOURS * 3600) {
   G.joy.x = d > 0.8 ? dx / d : 0; G.joy.z = d > 0.8 ? dz / d : 0;
   if (G.stormCd <= 0 && G.enemies.length > 10) L.useStorm(); for (const k of ["charge","slam","cry"]) if (G.enemies.length > 6) L.useAbility(k);
   L.update(DT);
-  if (G.S.time - lastLog > 1800) { lastLog = G.S.time; const W = L.weapon(); console.log(`${(G.S.time/3600).toFixed(1)}h ring ${G.S.ring} prog ${(L.progress()*100).toFixed(1)}% coins ${Math.round(G.S.coins)} inc ${G.income.toFixed(1)}/s gems ${G.S.gems} wep ${W.name}+${W.sub} army ${L.armyInfo().count}x${L.armyInfo().tier} enemies ${G.enemies.length} castle ${Math.round(G.castle.hp)} kills ${G.S.st.kills} defeats ${defeats}`); }
+  if (G.S.time - lastLog > (+process.env.LOGI || 1800)) { lastLog = G.S.time; const W = L.weapon(); console.log(`${(G.S.time/3600).toFixed(1)}h ring ${G.S.ring} prog ${(L.progress()*100).toFixed(1)}% coins ${Math.round(G.S.coins)} inc ${G.income.toFixed(1)}/s gems ${G.S.gems} wep ${W.name}+${W.sub} army ${L.armyInfo().count}x${L.armyInfo().tier} enemies ${G.enemies.length} castle ${Math.round(G.castle.hp)} kills ${G.S.st.kills} defeats ${defeats} raids ${G.S.st.raids} night ${G.S.st.nightRaids||0} fence ${G.pads.find(p=>p.kind==='fence').l} traps ${G.pads.find(p=>p.kind==='traps').l} segDown ${G.def.segs.filter(s=>s.dead).length} twDown ${G.pads.filter(p=>p.down).length} peace ${Math.round(G.peaceT)}`); }
   if (G.S.finished) break;
 }
 console.log(milestones.join('\n'));

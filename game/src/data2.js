@@ -8,7 +8,9 @@ export const STORY = [
   { t: 'Recruit an army', d: "You can't win this war alone! Build the Barracks and soldiers will ride with you.", c: G => G.pads.find(p => p.kind === 'barracks').l >= 1, r: { gems: 15 } },
   { t: 'Use the Charge ability', d: "Tap the Charge button to trample carrots with your horse. They hate that!", c: G => (G.S.st.abil || 0) >= 1, r: { gems: 10 } },
   { t: 'Survive a night raid', d: "When night falls, the carrots attack in force. Defend the castle until sunrise!", c: G => G.S.st.raids >= 1, r: { gems: 20 } },
+  { t: 'Build the Palisade', d: "The carrots keep reaching our castle! Build the Palisade Walls (the 🧱 pad near the keep). Carrots must break the walls before they can touch the castle.", c: G => G.pads.find(p => p.kind === 'fence').l >= 1, r: { gems: 20 } },
   { t: 'Expand to Whispering Woods', d: "Our kingdom must grow. Find the blue flag at the border and expand into the woods.", c: G => G.S.ring >= 2, r: { gems: 25 } },
+  { t: 'Arm the castle traps', d: "Walls alone won't hold forever. Build Spring Traps and the Bomb Field inside the walls. Whoever breaks in will fly!", c: G => G.pads.find(p => p.kind === 'traps').l >= 1 && G.pads.find(p => p.kind === 'bombs').l >= 1, r: { gems: 25 } },
   { t: 'Enter a dungeon portal', d: "Strange purple portals appear in our lands. Ride in, defeat the carrots inside and claim their treasure!", c: G => (G.S.st.dungeons || 0) >= 1, r: { gems: 25 } },
   { t: 'Adopt a pet', d: "A little fox has been following you around. Take him! Open Collection and choose him as your pet.", c: G => !!G.S.pet, r: { gems: 20 }, gift: 'pet:fox' },
   { t: 'Reach hero level 10', d: "You grow stronger every day. Reach hero level 10 and spend your skill points.", c: G => G.S.hlvl >= 10, r: { gems: 25 } },
@@ -34,6 +36,7 @@ export const PETS = {
   owl:    { name: 'Owl',          icon: '🦉', cost: 600,  desc: '+40% loot luck, flies', st: { luck: 40 }, dmg: 1, col: 0xb08a5a, fly: true },
   cat:    { name: 'Golden Cat',   icon: '🐈', cost: 1000, desc: '+20% coins', st: { coin: 20 }, dmg: 1.5, col: 0xffc83a },
   dragon: { name: 'Baby Dragon',  icon: '🐲', cost: 2500, desc: '+15% damage, breathes fire', st: { dmg: 15 }, dmg: 5, col: 0x3ac05a, fly: true, fire: true },
+  phoenix: { name: 'Phoenix Chick', icon: '🐤', cost: -1, desc: 'Royal Pass exclusive. +20% damage, +10% coins, rains fire', st: { dmg: 20, coin: 10 }, dmg: 7, col: 0xff7a1a, fly: true, fire: true, pass: true },
 };
 export const MOUNTS = {
   horse:   { name: 'Horse',        icon: '🐎', cost: 0,    desc: 'Loyal and fast. Upgrade it at the Stable', st: {} },
@@ -41,6 +44,8 @@ export const MOUNTS = {
   bear:    { name: 'War Bear',     icon: '🐻', cost: 800,  desc: '+40% health, +10% damage', st: { hp: 40, dmg: 10 } },
   griffin: { name: 'Griffin',      icon: '🦅', cost: 2000, desc: 'Flies! +20% speed, +15% damage', st: { spd: 20, dmg: 15 }, fly: true },
   dragon:  { name: 'Dragon',       icon: '🐉', cost: 5000, desc: 'Flies and burns everything! +30% speed, +30% damage', st: { spd: 30, dmg: 30 }, fly: true },
+  pegasus: { name: 'Royal Pegasus', icon: '🦄', cost: -1, desc: 'Royal Pass exclusive. Flies! +35% speed, +25% damage', st: { spd: 35, dmg: 25 }, fly: true, pass: true },
+  phoenix: { name: 'Phoenix',       icon: '🔥', cost: -1, desc: 'Royal Pass exclusive. Wings of fire! +40% speed, +40% damage, +10% crit', st: { spd: 40, dmg: 40, crit: 10 }, fly: true, pass: true },
 };
 export const SKINS = {
   blue:    { name: 'Royal Blue',  cost: 0,    body: 0x2f5fcf, cape: 0x16388f },
@@ -49,11 +54,15 @@ export const SKINS = {
   shadow:  { name: 'Shadow',      cost: 400,  body: 0x2a2a34, cape: 0x6a2aa8 },
   golden:  { name: 'Golden King', cost: 1200, body: 0xe2b33a, cape: 0xffffff },
   pass:    { name: 'Pass Champion', cost: -1, body: 0x4ad0ff, cape: 0xff4ab8, pass: true },
+  paladin: { name: 'Shadow Paladin', cost: -1, body: 0x22222e, cape: 0x8a2aff, pass: true },
+  inferno: { name: 'Inferno King',  cost: -1, body: 0xc8301a, cape: 0xffb02a, pass: true, golden: true },
 };
 export const TSKINS = {
   classic: { name: 'Classic',      cost: 0,   roof: null },
   gold:    { name: 'Golden Roofs', cost: 500, roof: 0xe8b83a },
   dark:    { name: 'Dark Fortress',cost: 800, roof: 0x3a2a4a },
+  season:  { name: 'Season Banners', cost: -1, roof: 0xc0302a },
+  celestial: { name: 'Celestial Spires', cost: -1, roof: 0x7ad8ff },
 };
 // Achievements are generated from stat tiers
 const TIER_GEMS = [5, 10, 20, 40, 80, 150];
@@ -80,11 +89,32 @@ const A_DEF = [
 ];
 export const ACH = [];
 for (const [stat, icon, name, desc, tiers] of A_DEF) tiers.forEach((n, i) => ACH.push({ id: stat + '_' + i, stat, icon, name: name + (tiers.length > 1 ? ' ' + ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][i] : ''), desc: desc.replace('{n}', n >= 1e6 ? (n / 1e6) + 'M' : n.toLocaleString('en')), n, gems: TIER_GEMS[Math.min(i, 5)] * (stat === 'kingBeaten' ? 10 : 1) }));
-// Royal Pass: 40 tiers, free and premium rewards
-export const PASS_TIERS = 40, PASS_XP = 300;
+// Royal Pass: a 30-day season, 50 tiers. The free track is modest; premium is where the exclusives live.
+export const PASS_TIERS = 50, PASS_XP = 500, PASS_DAYS = 30;
 export const PASS = Array.from({ length: PASS_TIERS }, (_, i) => {
   const t = i + 1;
-  const free = t % 5 === 0 ? { gems: 30 + t * 2 } : t % 3 === 0 ? { spins: 1 } : { coinMin: 5 + t };
-  const prem = t === 40 ? { skin: 'pass' } : t % 10 === 0 ? { item: 4 } : t % 5 === 0 ? { item: 3, gems: 50 } : t % 2 === 0 ? { gems: 25 + t * 3 } : { coinMin: 15 + t * 2 };
+  const free = t === 50 ? { item: 3, gems: 200 } : t === 35 ? { skin: 'pass' } : t === 25 ? { tskin: 'season' } : t % 10 === 0 ? { item: t >= 30 ? 3 : 2 } : t % 5 === 0 ? { spins: 2, coinMin: 6 + t * 0.4 } : t % 3 === 0 ? { gems: 15 + t } : { coinMin: 4 + t * 0.5 };
+  const PREM = { 1: { gems: 300, item: 3, star: 'Instant reward' }, 5: { pet: 'phoenix' }, 10: { item: 4, gems: 150 }, 15: { skin: 'paladin' }, 20: { item: 4, gems: 500 }, 25: { tskin: 'celestial' },
+    30: { mount: 'pegasus' }, 35: { item: 4, gems: 250 }, 40: { skin: 'inferno' }, 45: { item: 4, item2: 4, gems: 300 }, 50: { mount: 'phoenix', gems: 2000 } };
+  const prem = PREM[t] || (t % 2 ? { gems: 40 + t * 2, coinMin: 20 + t } : t % 4 === 0 ? { item: 3, gems: 60 + t * 2 } : { gems: 60 + t * 3, spins: 3 });
   return { t, free, prem };
 });
+// mission pools: daily (3 a day) and weekly (4 a week) give pass XP
+export const PASS_DAILY = [
+  { t: 'kills', n: r => 150 + 50 * r, xp: 250, txt: 'Smash {n} carrots' },
+  { t: 'raids', n: () => 2, xp: 300, txt: 'Survive {n} raids' },
+  { t: 'upgrades', n: r => 8 + r, xp: 220, txt: 'Make {n} upgrades' },
+  { t: 'chests', n: () => 3, xp: 200, txt: 'Open {n} chests' },
+  { t: 'abil', n: () => 15, xp: 160, txt: 'Use abilities {n} times' },
+  { t: 'bosses', n: () => 1, xp: 300, txt: 'Defeat a boss', min: 2 },
+  { t: 'treasures', n: () => 1, xp: 220, txt: 'Dig up a treasure' },
+  { t: 'dungeons', n: () => 1, xp: 300, txt: 'Clear a dungeon' },
+];
+export const PASS_WEEKLY = [
+  { t: 'kills', n: r => 2000 + 400 * r, xp: 1300, txt: 'Smash {n} carrots' },
+  { t: 'nightRaids', n: () => 5, xp: 1500, txt: 'Survive {n} night raids' },
+  { t: 'upgrades', n: r => 50 + 5 * r, xp: 1100, txt: 'Make {n} upgrades' },
+  { t: 'bosses', n: () => 5, xp: 1300, txt: 'Defeat {n} bosses' },
+  { t: 'dungeons', n: () => 4, xp: 1300, txt: 'Clear {n} dungeons' },
+  { t: 'loot', n: () => 25, xp: 1000, txt: 'Find {n} items' },
+];

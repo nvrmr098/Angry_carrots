@@ -25,16 +25,19 @@ Works on Android 7.0 and newer with WebGL. Built for portrait phones like the Sa
 
 ## What's inside
 
-* **One huge 3D kingdom** with 8 lands, real-time day/night, weather (rain, storms, snow, fog), lakes, a river and bridges, swaying 3D grass and textured buildings.
-* **Surreal cinematic intro** and a redesigned title screen and HUD.
-* **About 560 upgrades:** 36 towers in 8 types, gold mines, 8 weapons (bow to plasma laser), an army of up to 24 soldiers, stable, blacksmith, castle walls, storm shrine.
+* **A huge 3D kingdom** with 8 giant lands (about 8 times the old map). Every unlock opens a wide new region with its own ground, weather and landmarks: windmills and farms, ancient trees and ruins, barns, pyramids and an oasis, ice spires and igloos, witch huts, glowing crystal spires and a smoking volcano.
+* **Siege defense:** build Palisade Walls around the castle (wood, stone, iron, gold), Spring Traps that launch carrots into the sky and a hidden Bomb Field. Carrots must smash your towers and walls before they can touch the castle. Broken walls and towers rebuild on a timer.
+* **Raids everywhere:** random raids from any direction (often several at once), huge night raids led by a boss and battering-ram carrots, ambushes out in the wild, and a peaceful cooldown after every night you survive.
+* **Cinematic trailer intro** rendered as a real video with a matching soundtrack, a redesigned start screen and pause menu.
+* **Over 1,000 upgrades:** 61 towers in 8 types, 25 gold mines, 8 weapons (bow to plasma laser), an army of up to 24 soldiers, stable, blacksmith, castle, storm shrine, walls, traps and bombs.
 * **Hero levels and skill tree** (Ranger, Warrior, Lord), **loot** in 5 rarities across 6 gear slots, **combo system**.
-* **A unique boss for every land** with dodgeable attacks, night raids, the **Carrot King**.
+* **A unique boss for every land** with dodgeable attacks and the **Carrot King**.
+* **Royal Pass:** a 30-day season with 50 tiers, daily and weekly missions, and a premium track with exclusive mounts (Royal Pegasus, Phoenix), the Phoenix Chick pet, armor and tower skins.
 * **Shop** (gem packs, coin packs, deals, gear boxes; all free in this version), **daily login rewards**, **lucky spin wheel**, **offline earnings**, quests, gem perks.
-* **Story campaign** with King Reginald (26 missions), **dungeon portals** with waves and a guardian, **buried treasure**, a **living town** that grows with villagers.
-* **Pets** (fox, wolf, owl, golden cat, baby dragon) and **mounts** (horse, dire wolf, war bear, griffin, flying dragon), **armor and tower skins**.
-* **110+ trophies**, **Royal Pass** with 40 free and premium tiers each month, **Ascend (prestige)** for permanent Crowns, so the game never ends.
-* **Graphics quality** setting (Low/Medium/High), procedural medieval **music** with volume sliders.
+* **Story campaign** with King Reginald (28 missions), **dungeon portals**, **buried treasure**, a **living town** inside the walls.
+* **Pets and mounts** (including flying griffin, dragon, pegasus and phoenix), **armor and tower skins**, **110+ trophies**, **Ascend (prestige)** for permanent Crowns.
+* **New soundtrack:** composed day, night and battle themes with harp, strings, brass, flute and taiko.
+* **Graphics quality** setting (Low/Medium/High) and volume sliders. Old saves are converted to the new map automatically.
 
 ## Secret codes
 

@@ -4,9 +4,9 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RINGS, MAX_RING, BIOMES } from './data.js';
+import { RINGS, MAX_RING, BIOMES, WORLD_R, CASTLE_R, FENCE_R } from './data.js';
 import { TEX } from './textures.js';
-import { WATER, waterAt } from './world.js';
+import { WATER, waterAt, bakeWaterMap } from './world.js';
 import { onRoad } from './logic.js';
 
 export const QUALITY = {
@@ -15,7 +15,7 @@ export const QUALITY = {
   high:   { pr: 2,   shadow: 2048, grass: 6500, bloom: true,  rain: 1400, tex: 'high' },
 };
 const GRASSY = [0, 1, 1, 0.75, 0, 0, 0.85, 0, 0];
-let Q, scene, renderer, camera, composer, sky, skyMat, waterMat, grassMat, grassMesh, rainIM, rainData = [], snowIM, snowData = [], sun, moonLight, hemi;
+let Q, scene, renderer, camera, composer, sky, skyMat, waterMat, waterMesh, grassMat, grassMesh, rainIM, rainData = [], snowIM, snowData = [], sun, moonLight, hemi, groundMat, waterTex;
 export const ENV = { tod: 0.3, weather: 'clear', wT: 60, flash: 0, onThunder: null, night: 0 };
 
 function noise(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -49,56 +49,93 @@ function buildSky() {
   sky = new THREE.Mesh(new THREE.SphereGeometry(520, 32, 16), skyMat); scene.add(sky);
 }
 
-/* ---------- ground ---------- */
-let ground;
+/* ---------- ground: a GPU terrain grid that follows the camera ---------- */
+let ground; const GSPAN = 560, GN = 280, GSTEP = GSPAN / GN;
+const GLSL_NOISE = `float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+  float vn(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),u.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),u.x),u.y); }`;
+function ringUniforms() { const c1 = [], c2 = [], gr = []; for (let k = 0; k <= MAX_RING; k++) { c1.push(new THREE.Color(k ? BIOMES[k].c1 : 0x7cc04e)); c2.push(new THREE.Color(k ? BIOMES[k].c2 : 0x5fa83c)); gr.push(GRASSY[k]); } return { c1, c2, gr }; }
 function buildGround() {
-  const N = 260, S = 470, geo = new THREE.PlaneGeometry(S, S, N, N); geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position, cols = new Float32Array(pos.count * 3), mix = new Float32Array(pos.count * 2);
-  const ca = new THREE.Color(), cb = new THREE.Color(), cc = new THREE.Color(), road = new THREE.Color(0xb08a5a), stone = new THREE.Color(0xb3ab9c), sand = new THREE.Color(0xd8c48e), mud = new THREE.Color(0x6a5a3a);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i), r = Math.hypot(x, z), k = biomeAt(r), B = BIOMES[k];
-    const n = vn(x * 0.07, z * 0.07) * 0.6 + vn(x * 0.3, z * 0.3) * 0.4;
-    ca.set(B.c1).lerp(cb.set(B.c2), n); let g = GRASSY[k], rd = 0;
-    if (k < MAX_RING) { const e = RINGS[k] - r; if (e < 6) { const f = (1 - e / 6) * 0.5; ca.lerp(cc.set(BIOMES[k + 1].c1), f); g += (GRASSY[k + 1] - g) * f; } }
-    if (k > 1) { const e = r - RINGS[k - 1]; if (e < 6) { const f = (1 - e / 6) * 0.5; ca.lerp(cc.set(BIOMES[k - 1].c1), f); g += (GRASSY[k - 1] - g) * f; } }
-    let y = 0;
-    if (r < 15.5) { ca.copy(stone); g = 0; rd = 0; }
-    else if (onRoad(x, z, 3.4)) { const inner = onRoad(x, z, 2.6); ca.copy(road).multiplyScalar(inner ? 1 : 0.85); rd = inner ? 1 : 0.6; g *= 0.3; }
-    const w = WATER.ready ? waterAt(x, z) : 0;
-    if (w > 0) { y = -w * 1.6; ca.lerp(w > 0.5 ? mud : sand, Math.min(1, w * 1.5)); g *= 1 - w; rd = 0; }
-    if (r > 160) { y += (r - 160) * 0.35 * (0.5 + vn(x * 0.05, z * 0.05)); ca.multiplyScalar(0.85); }
-    pos.setY(i, y); cols[i * 3] = ca.r; cols[i * 3 + 1] = ca.g; cols[i * 3 + 2] = ca.b; mix[i * 2] = g; mix[i * 2 + 1] = rd;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.setAttribute('aMix', new THREE.BufferAttribute(mix, 2)); geo.computeVertexNormals();
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
-  m.onBeforeCompile = sh => {
-    sh.uniforms.tG = { value: TEX.grass }; sh.uniforms.tN = { value: TEX.ground }; sh.uniforms.tD = { value: TEX.dirt };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aMix; varying vec2 vMix; varying vec2 vXZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vXZ = (modelMatrix*vec4(transformed,1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tG; uniform sampler2D tN; uniform sampler2D tD; varying vec2 vMix; varying vec2 vXZ;')
+  const W = bakeWaterMap();
+  waterTex = new THREE.DataTexture(W.data, W.size, W.size, THREE.RedFormat, THREE.UnsignedByteType); waterTex.minFilter = waterTex.magFilter = THREE.LinearFilter; waterTex.wrapS = waterTex.wrapT = THREE.ClampToEdgeWrapping; waterTex.needsUpdate = true;
+  const geo = new THREE.PlaneGeometry(GSPAN, GSPAN, GN, GN); geo.rotateX(-Math.PI / 2);
+  const RU = ringUniforms();
+  groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
+  const U = { uCenter: { value: new THREE.Vector2() }, tWater: { value: waterTex }, uSpan: { value: W.span }, uRings: { value: RINGS.slice() }, uC1: { value: RU.c1 }, uC2: { value: RU.c2 }, uGr: { value: RU.gr }, uT: { value: 0 }, uNight: { value: 0 },
+    tG: { value: TEX.grass }, tN: { value: TEX.ground }, tD: { value: TEX.dirt }, tS: { value: TEX.stone } };
+  groundMat.userData.U = U;
+  groundMat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+      uniform vec2 uCenter; uniform sampler2D tWater; uniform float uSpan; uniform float uRings[9]; uniform vec3 uC1[9]; uniform vec3 uC2[9]; uniform float uGr[9];
+      varying vec2 vXZ; varying vec3 vCol; varying vec4 vMa; varying vec4 vMb; varying float vWet;
+      ${GLSL_NOISE}
+      float wAt(vec2 w){ return texture2D(tWater, w / uSpan + 0.5).r; }
+      float gH(vec2 w){ float r = length(w); float y = -wAt(w) * 1.7; if (r > ${WORLD_R.toFixed(1)}) y += (r - ${WORLD_R.toFixed(1)}) * 0.55 * (0.7 + 0.3 * sin(w.x * 0.031) * cos(w.y * 0.027)) + 2.5 * sin(w.x * 0.11) * sin(w.y * 0.13) * smoothstep(${WORLD_R.toFixed(1)}, ${(WORLD_R + 30).toFixed(1)}, r); return y; }
+      int ringK(float r){ int k = 8; for (int i = 8; i >= 1; i--) { if (r < uRings[i]) k = i; } return k; }`)
+      .replace('#include <beginnormal_vertex>', `vec2 wq = position.xz + uCenter; float e = 1.0; vec3 objectNormal = normalize(vec3(gH(wq - vec2(e, 0.)) - gH(wq + vec2(e, 0.)), 2.0 * e, gH(wq - vec2(0., e)) - gH(wq + vec2(0., e))));
+        #ifdef USE_TANGENT
+        vec3 objectTangent = vec3( tangent.xyz );
+        #endif`)
+      .replace('#include <begin_vertex>', `vec3 transformed = vec3(position); transformed.xz += uCenter; vec2 w = transformed.xz; float r = length(w);
+        int k = ringK(r); float n = vn(w * 0.07) * 0.6 + vn(w * 0.3) * 0.4;
+        vec3 col = mix(uC1[k], uC2[k], n); float g = uGr[k];
+        vec4 ma = vec4(g, k == 3 ? 1. : 0., k == 4 ? 1. : 0., k == 5 ? 1. : 0.), mb = vec4(k == 6 ? 1. : 0., k == 7 ? 1. : 0., k == 8 ? 1. : 0., 0.);
+        if (k < 8) { float ed = uRings[k] - r; if (ed < 7.0) { float f = (1.0 - ed / 7.0) * 0.5; col = mix(col, uC1[k + 1], f); ma.x = mix(ma.x, uGr[k + 1], f); } }
+        if (k > 1) { float ed = r - uRings[k - 1]; if (ed < 7.0) { float f = (1.0 - ed / 7.0) * 0.5; col = mix(col, uC1[k - 1], f); ma.x = mix(ma.x, uGr[k - 1], f); } }
+        if (r < ${(FENCE_R + 2).toFixed(1)}) { col = mix(col, vec3(0.30, 0.52, 0.22), 0.55); ma.x = 0.9; }
+        if (r < ${(CASTLE_R + 0.6).toFixed(1)}) { mb.w = 1.0; ma.x = 0.0; }
+        float wt = wAt(w); vWet = wt;
+        if (r > ${WORLD_R.toFixed(1)}) { float f = smoothstep(${WORLD_R.toFixed(1)}, ${(WORLD_R + 40).toFixed(1)}, r); col = mix(col, vec3(0.36, 0.33, 0.31), f); ma.x *= 1.0 - f; }
+        transformed.y = gH(w); vXZ = w; vCol = col; vMa = ma; vMb = mb;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform sampler2D tG; uniform sampler2D tN; uniform sampler2D tD; uniform sampler2D tS; uniform float uT; uniform float uNight;
+      varying vec2 vXZ; varying vec3 vCol; varying vec4 vMa; varying vec4 vMb; varying float vWet;
+      ${GLSL_NOISE}
+      float roadM(vec2 w){ float r = length(w); if (r < 16.0) return 0.0; float m = 0.0; vec2 D[4]; D[0]=vec2(0.,1.); D[1]=vec2(0.,-1.); D[2]=vec2(1.,0.); D[3]=vec2(-1.,0.);
+        for (int i = 0; i < 4; i++) { float al = dot(w, D[i]); if (al <= 0.0) continue; vec2 pp = vec2(-D[i].y, D[i].x); float ac = dot(w, pp) - sin(al * 0.06 + float(i) * 2.0) * 5.0; m = max(m, 1.0 - smoothstep(2.5, 3.5, abs(ac))); } return m; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        vec3 gG = texture2D(tG, vXZ*0.22).rgb * (0.85 + 0.3*texture2D(tN, vXZ*0.013).r);
-        vec3 gN = texture2D(tN, vXZ*0.16).rgb;
-        vec3 gD = texture2D(tD, vXZ*0.2).rgb;
-        vec3 det = mix(mix(gN, gG, vMix.x), gD, vMix.y);
-        diffuseColor.rgb *= det * 1.38;`);
+        vec2 w = vXZ; vec3 base = vCol;
+        vec3 gG = texture2D(tG, w * 0.22).rgb * (0.85 + 0.3 * texture2D(tN, w * 0.013).r);
+        vec3 gN = texture2D(tN, w * 0.16).rgb; vec3 gD = texture2D(tD, w * 0.2).rgb;
+        float rd = roadM(w) * (1.0 - smoothstep(0.05, 0.35, vWet)) * (1.0 - vMb.w);
+        // land patterns
+        float rows = sin(dot(w, vec2(0.83, 0.55)) * 1.7); base *= mix(1.0, 0.86 + 0.18 * smoothstep(-0.2, 0.7, rows), vMa.y);
+        float rip = sin(w.x * 0.42 + sin(w.y * 0.07) * 5.0 + vn(w * 0.05) * 3.0); base *= mix(1.0, 0.9 + 0.12 * rip, vMa.z);
+        float mud = smoothstep(0.55, 0.72, vn(w * 0.09)); base = mix(base, base * vec3(0.55, 0.6, 0.5), mud * vMb.x * 0.8);
+        vec3 det = mix(gN, gG, vMa.x);
+        det = mix(det, gD, rd);
+        vec3 roadC = vec3(0.69, 0.54, 0.35);
+        base = mix(base, roadC, rd * 0.9);
+        if (vMb.w > 0.5) { base = vec3(0.71, 0.67, 0.61); det = texture2D(tS, w * 0.16).rgb; }
+        float wetd = smoothstep(0.0, 0.6, vWet); base = mix(base, mix(vec3(0.85, 0.77, 0.56), vec3(0.42, 0.35, 0.23), smoothstep(0.4, 0.9, vWet)), wetd);
+        float spk = step(0.996, h21(floor(w * 5.0))) * vMa.w; base += spk * 0.5;
+        diffuseColor.rgb *= base * det * 1.38;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float v1 = abs(vn(vXZ * 0.11) * 2.0 - 1.0), v2 = abs(vn(vXZ * 0.23 + 7.0) * 2.0 - 1.0);
+          float cry = (1.0 - smoothstep(0.015, 0.06, v1)) * vMb.y; float lav = (1.0 - smoothstep(0.02, 0.07, v2)) * vMb.z;
+          totalEmissiveRadiance += vec3(0.55, 0.25, 1.0) * cry * (0.5 + uNight * 1.4) + vec3(1.0, 0.35, 0.05) * lav * (0.9 + 0.5 * sin(uT * 2.0 + vXZ.x * 0.1)) * (0.8 + uNight); }`);
   };
-  ground = new THREE.Mesh(geo, m); ground.receiveShadow = true; scene.add(ground);
+  ground = new THREE.Mesh(geo, groundMat); ground.receiveShadow = true; ground.frustumCulled = false; scene.add(ground);
 }
+export function setGroundVisible(v) { if (ground) ground.visible = v; if (waterMesh) waterMesh.visible = v; if (grassMesh) grassMesh.visible = v; }
 
-/* ---------- water ---------- */
+/* ---------- water (follows the camera; lakes in the tundra are frozen) ---------- */
 function buildWater() {
   waterMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false,
-    uniforms: { T: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, skyC: { value: new THREE.Color(0x9ecff0) }, deep: { value: new THREE.Color(0x1f5a7a) }, fogC: { value: new THREE.Color() }, fogN: { value: 150 }, fogF: { value: 330 }, night: { value: 0 } },
+    uniforms: { T: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, skyC: { value: new THREE.Color(0x9ecff0) }, deep: { value: new THREE.Color(0x1f5a7a) }, fogC: { value: new THREE.Color() }, fogN: { value: 150 }, fogF: { value: 330 }, night: { value: 0 }, iceR: { value: new THREE.Vector2(RINGS[4], RINGS[5]) } },
     vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
-    fragmentShader: `uniform float T; uniform vec3 sunDir; uniform vec3 skyC; uniform vec3 deep; uniform vec3 fogC; uniform float fogN; uniform float fogF; uniform float night; varying vec3 vW;
+    fragmentShader: `uniform float T; uniform vec3 sunDir; uniform vec3 skyC; uniform vec3 deep; uniform vec3 fogC; uniform float fogN; uniform float fogF; uniform float night; uniform vec2 iceR; varying vec3 vW;
       vec2 wv(vec2 p, float t){ return vec2(sin(p.x*0.9+t*1.3)+sin(p.y*0.7-t*1.1)*0.6+sin((p.x+p.y)*1.7+t*2.1)*0.3, cos(p.y*0.8+t*1.2)+cos(p.x*0.6+t*0.9)*0.6+cos((p.x-p.y)*1.9-t*1.8)*0.3); }
-      void main(){ vec2 g = wv(vW.xz, T)*0.09; vec3 n = normalize(vec3(-g.x, 1.0, -g.y)); vec3 v = normalize(cameraPosition - vW);
+      void main(){ float r = length(vW.xz); float ice = step(iceR.x, r) * step(r, iceR.y);
+        vec2 g = wv(vW.xz, T)*0.09*(1.0-ice); vec3 n = normalize(vec3(-g.x, 1.0, -g.y)); vec3 v = normalize(cameraPosition - vW);
         float fr = pow(1.0 - max(dot(n, v), 0.0), 3.0); vec3 c = mix(deep, skyC, 0.25 + fr*0.7);
         vec3 hv = normalize(normalize(sunDir) + v); c += vec3(1.0,0.95,0.85)*pow(max(dot(n,hv),0.0), 160.0)*(1.6 - night*1.2);
-        float sp = smoothstep(0.75, 1.0, sin(vW.x*2.3+T*2.0)*sin(vW.z*2.1-T*1.7)); c += sp*0.05;
+        float sp = smoothstep(0.75, 1.0, sin(vW.x*2.3+T*2.0)*sin(vW.z*2.1-T*1.7)); c += sp*0.05*(1.0-ice);
+        vec3 icec = mix(vec3(0.78,0.88,0.96), vec3(0.95,0.98,1.0), smoothstep(0.3,0.9, sin(vW.x*0.7)*sin(vW.z*0.6)*0.5+0.5)) * (0.45 + 0.55*(1.0-night*0.7));
+        c = mix(c, icec, ice);
         float d = length(cameraPosition - vW); float f = smoothstep(fogN, fogF, d); c = mix(c, fogC, f);
-        gl_FragColor = vec4(c, 0.86); }` });
-  const w = new THREE.Mesh(new THREE.PlaneGeometry(470, 470, 1, 1).rotateX(-Math.PI / 2), waterMat); w.position.y = -0.45; w.renderOrder = 1; scene.add(w);
+        gl_FragColor = vec4(c, mix(0.86, 0.97, ice)); }` });
+  waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(GSPAN, GSPAN, 1, 1).rotateX(-Math.PI / 2), waterMat); waterMesh.position.y = -0.45; waterMesh.renderOrder = 1; waterMesh.frustumCulled = false; scene.add(waterMesh);
 }
 
 /* ---------- 3D grass ---------- */
@@ -114,14 +151,14 @@ function buildGrass() {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); geo.setAttribute('aOff', new THREE.Float32BufferAttribute(OFF, 3)); geo.setIndex(IDX);
   const tints = []; const grassy = []; for (let k = 0; k <= MAX_RING; k++) { tints.push(new THREE.Color(k ? BIOMES[k].c1 : 0x7cc04e)); grassy.push(GRASSY[k]); }
   grassMat = new THREE.ShaderMaterial({ transparent: false, side: THREE.DoubleSide, fog: false,
-    uniforms: { tex: { value: TEX.blade }, center: { value: new THREE.Vector2() }, T: { value: 0 }, rings: { value: RINGS.slice() }, tints: { value: tints }, grassy: { value: grassy }, light: { value: 1 }, fogC: { value: new THREE.Color() }, fogN: { value: 150 }, fogF: { value: 330 }, holes: { value: Array.from({ length: 96 }, () => new THREE.Vector2(9999, 9999)) }, R: { value: 46 } },
-    vertexShader: `uniform vec2 center; uniform float T; uniform float rings[9]; uniform vec3 tints[9]; uniform float grassy[9]; uniform vec2 holes[96]; uniform float R;
+    uniforms: { tex: { value: TEX.blade }, center: { value: new THREE.Vector2() }, T: { value: 0 }, rings: { value: RINGS.slice() }, tints: { value: tints }, grassy: { value: grassy }, light: { value: 1 }, fogC: { value: new THREE.Color() }, fogN: { value: 150 }, fogF: { value: 330 }, holes: { value: Array.from({ length: 96 }, () => new THREE.Vector2(9999, 9999)) }, R: { value: 46 }, tWater: { value: waterTex }, uSpan: { value: 1240 } },
+    vertexShader: `uniform vec2 center; uniform float T; uniform float rings[9]; uniform vec3 tints[9]; uniform float grassy[9]; uniform vec2 holes[96]; uniform float R; uniform sampler2D tWater; uniform float uSpan;
       attribute vec3 aOff; varying vec2 vUv; varying vec3 vC; varying float vH; varying float vD;
       float rOff(float r, float i){ return sin(r*0.06 + i*2.0)*5.0; }
       void main(){ vUv = uv; vec2 o = aOff.xy; vec2 w = o + floor((center - o)/${GRASS_AREA.toFixed(1)} + 0.5)*${GRASS_AREA.toFixed(1)};
         float r = length(w); int k = 8; for (int i = 8; i >= 1; i--) { if (r < rings[i]) k = i; }
         float g = grassy[k]; vec3 tint = tints[k];
-        float keep = step(aOff.z, g) * step(16.5, r) * step(r, R + 2.0);
+        float keep = step(aOff.z, g) * step(17.8, r) * step(r, R + 2.0) * step(r, 492.0) * step(texture2D(tWater, w / uSpan + 0.5).r, 0.04);
         // roads (same formula as the game logic)
         vec2 dirs[4]; dirs[0]=vec2(0.0,1.0); dirs[1]=vec2(0.0,-1.0); dirs[2]=vec2(1.0,0.0); dirs[3]=vec2(-1.0,0.0);
         for (int i = 0; i < 4; i++) { float al = dot(w, dirs[i]); vec2 pp = vec2(-dirs[i].y, dirs[i].x); float ac = dot(w, pp) - rOff(al, float(i)); if (al > 0.0 && abs(ac) < 3.6) keep = 0.0; }
@@ -182,7 +219,9 @@ export function updateEnv(dt, t, cx, cz, tod, ring, fogR, raid) {
   sun.position.set(cx + sunDir.x * 80, Math.max(12, sunDir.y * 80), cz + sunDir.z * 80); sun.target.position.set(cx, 0, cz - 8);
   moonLight.intensity = night * 0.65; moonLight.position.set(cx - sunDir.x * 80, 70, cz + 30); moonLight.target.position.set(cx, 0, cz);
   hemi.intensity = 0.45 + day * 0.75 + ENV.flash; hemi.color.copy(cHor).lerp(tmpC.set(0xffffff), 0.5);
-  // water & grass
+  // ground, water & grass follow the camera
+  if (groundMat) { const U = groundMat.userData.U; U.uCenter.value.set(Math.round(cx / GSTEP) * GSTEP, Math.round(cz / GSTEP) * GSTEP); U.uT.value = t; U.uNight.value = night; }
+  if (waterMesh) waterMesh.position.set(cx, -0.45, cz);
   waterMat.uniforms.T.value = t; waterMat.uniforms.sunDir.value.copy(elev > 0 ? sunDir : V3.set(-sunDir.x, 0.6, 0.3)); waterMat.uniforms.skyC.value.copy(cHor).lerp(cTop, 0.3); waterMat.uniforms.night.value = night;
   waterMat.uniforms.fogC.value.copy(cHor); waterMat.uniforms.fogN.value = scene.fog.near; waterMat.uniforms.fogF.value = scene.fog.far; waterMat.uniforms.deep.value.set(0x1f5a7a).multiplyScalar(0.35 + day * 0.65);
   if (grassMat) { const u = grassMat.uniforms; u.center.value.set(cx, cz - 10); u.T.value = t; u.light.value = 0.35 + day * 0.8; u.fogC.value.copy(cHor); u.fogN.value = scene.fog.near; u.fogF.value = scene.fog.far; u.R.value = fogR; }

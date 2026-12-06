@@ -1,18 +1,22 @@
 // ===== Angry Carrots: game data tables =====
 // World units are roughly meters. Castle sits at (0,0).
 
-export const RINGS = [0, 46, 62, 78, 94, 110, 126, 140, 152];
+// v4: lands are huge now. Each unlock opens a wide new region around the kingdom.
+export const RINGS = [0, 72, 120, 172, 228, 288, 352, 420, 492];
 export const MAX_RING = 8;
+export const WORLD_R = 492;   // edge of the last land
+export const CASTLE_R = 17;   // stone plaza around the keep
+export const FENCE_R = 33;    // palisade ring that protects the castle district
 
 export const BIOMES = [null,
-  { name: 'Royal Meadow',     c1: 0x7cc04e, c2: 0x5fa83c, deco: ['tree', 'tree', 'bush', 'flowers'] },
-  { name: 'Whispering Woods', c1: 0x4f9a40, c2: 0x3d8232, deco: ['pine', 'pine', 'tree', 'mushroom'] },
-  { name: 'Golden Fields',    c1: 0xd6c05c, c2: 0xbfa546, deco: ['wheat', 'hay', 'tree', 'wheat'] },
-  { name: 'Sunscorch Dunes',  c1: 0xe9c98a, c2: 0xd5ad69, deco: ['cactus', 'rock', 'cactus', 'bones'] },
-  { name: 'Frostpeak Tundra', c1: 0xe8f0f7, c2: 0xc9d8e6, deco: ['snowpine', 'snowpine', 'iceRock'] },
-  { name: 'Murkroot Swamp',   c1: 0x627a4a, c2: 0x4b5f39, deco: ['deadtree', 'mushroom', 'bush', 'deadtree'] },
-  { name: 'Crystal Caverns',  c1: 0x6d6aa8, c2: 0x56538c, deco: ['crystal', 'rock', 'crystal'] },
-  { name: 'Carrot Volcano',   c1: 0x5f4a42, c2: 0x463530, deco: ['lavaRock', 'rock', 'lavaRock'] },
+  { name: 'Royal Meadow',     c1: 0x7cc04e, c2: 0x5fa83c, deco: ['tree', 'tree', 'bush', 'flowers', 'birch', 'rock'] },
+  { name: 'Whispering Woods', c1: 0x4f9a40, c2: 0x3d8232, deco: ['pine', 'pine', 'tree', 'mushroom', 'log', 'fern', 'pine'] },
+  { name: 'Golden Fields',    c1: 0xd6c05c, c2: 0xbfa546, deco: ['wheat', 'hay', 'tree', 'wheat', 'pumpkin', 'autumn'] },
+  { name: 'Sunscorch Dunes',  c1: 0xe9c98a, c2: 0xd5ad69, deco: ['cactus', 'rock', 'cactus', 'bones', 'palm'] },
+  { name: 'Frostpeak Tundra', c1: 0xe8f0f7, c2: 0xc9d8e6, deco: ['snowpine', 'snowpine', 'iceRock', 'snowpine', 'stump'] },
+  { name: 'Murkroot Swamp',   c1: 0x627a4a, c2: 0x4b5f39, deco: ['deadtree', 'mushroom', 'bush', 'deadtree', 'reeds', 'reeds'] },
+  { name: 'Crystal Caverns',  c1: 0x6d6aa8, c2: 0x56538c, deco: ['crystal', 'rock', 'crystal', 'obsidian'] },
+  { name: 'Carrot Volcano',   c1: 0x5f4a42, c2: 0x463530, deco: ['lavaRock', 'rock', 'lavaRock', 'obsidian'] },
 ];
 
 // Enemy types. sz = model scale, r = collision radius.
@@ -26,8 +30,9 @@ export const ET = {
   healer:   { name: 'Purple Healer',   hp: 36,   spd: 4.6,  dmg: 3,  coin: 9,   sz: 1.0, ring: 5, w: 1,   col: 0xa65ad6, heal: true },
   bomber:   { name: 'Bomb Carrot',     hp: 30,   spd: 6.6,  dmg: 20, coin: 8,   sz: 1.05, ring: 5, w: 1.5, col: 0xff5a3a, bomb: true },
   splitter: { name: 'Carrot Bunch',    hp: 60,   spd: 4.2,  dmg: 6,  coin: 8,   sz: 1.3, ring: 6, w: 1.2, col: 0xff9a3a, split: true },
-  golem:    { name: 'Root Golem',      hp: 400,  spd: 2.6,  dmg: 30, coin: 40,  sz: 2.4, ring: 7, w: 0.4, col: 0xb8501a, helmet: true },
-  boss:     { name: 'Raid Boss',       hp: 1500, spd: 2.8,  dmg: 40, coin: 250, sz: 3.2, ring: 99, w: 0, col: 0xe0401a, boss: true },
+  ram:      { name: 'Ram Carrot',      hp: 160,  spd: 3.3,  dmg: 14, coin: 14,  sz: 1.5, ring: 2, w: 0.9, col: 0xc0561a, helmet: true, siege: 3 },
+  golem:    { name: 'Root Golem',      hp: 400,  spd: 2.6,  dmg: 30, coin: 40,  sz: 2.4, ring: 7, w: 0.4, col: 0xb8501a, helmet: true, siege: 2 },
+  boss:     { name: 'Raid Boss',       hp: 1500, spd: 2.8,  dmg: 40, coin: 250, sz: 3.2, ring: 99, w: 0, col: 0xe0401a, boss: true, siege: 3 },
   king:     { name: 'The Carrot King', hp: 30000, spd: 2.0, dmg: 80, coin: 5000, sz: 4.8, ring: 99, w: 0, col: 0xc0300a, boss: true, king: true },
 };
 export const ETYPES = Object.keys(ET);
@@ -76,10 +81,13 @@ export const PK = {
   smith:    { max: 15, base: 70,  g: 1.52, name: 'Blacksmith',   icon: '🛡️' },
   castle:   { max: 10, base: 120, g: 1.8, name: 'Castle Walls', icon: '🏰' },
   shrine:   { max: 10, base: 150, g: 1.75,  name: 'Storm Shrine', icon: '⚡' },
+  fence:    { max: 10, base: 100, g: 1.55, name: 'Palisade Walls', icon: '🧱' },
+  traps:    { max: 10, base: 90,  g: 1.6,  name: 'Spring Traps',   icon: '🪤' },
+  bombs:    { max: 10, base: 130, g: 1.62, name: 'Bomb Field',     icon: '💣' },
   expand:   { max: 1, name: 'Expand Kingdom', icon: '🚩' },
   king:     { max: 1, name: "Carrot King's Throne", icon: '👑' },
 };
-export const EXPAND_COST = [0, 0, 600, 3200, 11000, 28000, 60000, 115000, 200000];
+export const EXPAND_COST = [0, 0, 900, 4800, 16000, 40000, 85000, 160000, 280000];
 
 // Gem shop perks
 export const PERKS = [

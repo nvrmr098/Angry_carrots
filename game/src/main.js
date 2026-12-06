@@ -4,10 +4,11 @@ import * as L from './logic.js';
 import { G } from './logic.js';
 import * as SY from './systems.js';
 import * as R from './render.js';
-import { playIntro } from './intro.js';
-import { initMusic, setVolumes, setMood, startMusic } from './music.js';
+import { WATER } from './world.js';
+import { initMusic, setVolumes, setMood, setNight, startMusic } from './music.js';
 import { ENV } from './env.js';
 import * as CT from './content.js';
+import * as DF from './defense.js';
 import { STORY, PETS, MOUNTS, SKINS, TSKINS, ACH, PASS, PASS_TIERS, PASS_XP } from './data2.js';
 
 const $ = id => document.getElementById(id);
@@ -40,7 +41,7 @@ function snd(n) {
     case 'charge': tone(180, 420, 0.3, 'sawtooth', 0.05); noise(0.3, 0.08, 900); break; case 'slam': tone(120, 30, 0.45, 'square', 0.07); noise(0.5, 0.2, 500); break;
     case 'cry': [196, 247, 294].forEach((f, i) => tone(f, f * 1.02, 0.6, 'sawtooth', 0.05, i * 0.04)); break;
     case 'loot': [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.2, 'sine', 0.06, i * 0.06)); break;
-    case 'thunder': noise(1.6, 0.25, 300); break; case 'tick': tone(1200, 1100, 0.03, 'square', 0.02); break;
+    case 'thunder': noise(1.6, 0.25, 300); break; case 'crash': tone(90, 40, 0.5, 'square', 0.06); noise(0.6, 0.22, 900); break; case 'spring': tone(200, 900, 0.18, 'square', 0.04); tone(900, 300, 0.25, 'triangle', 0.04, 0.12); break; case 'tick': tone(1200, 1100, 0.03, 'square', 0.02); break;
     case 'combo': [784, 988, 1319].forEach((f, i) => tone(f, f, 0.14, 'square', 0.035, i * 0.05)); break;
   } } catch (e) { }
 }
@@ -69,7 +70,7 @@ function tickFloats(dt) { for (let i = floats.length - 1; i >= 0; i--) { const f
 let coinAgg = 0, coinAggT = 0;
 
 /* ---------------- events ---------------- */
-let raidAng = null;
+let raidAngs = [];
 function uiEvents(evs) {
   for (const [t, d] of evs) switch (t) {
     case 'shoot': snd(d.k === 'arrow' || d.k === 'bolt' ? 'arrow' : d.k === 'rocket' ? 'rocket' : d.k === 'laser' ? 'laser' : d.k === 'zap' ? 'zap' : d.k === 'cannon' ? 'boom' : 'gun'); break;
@@ -84,9 +85,11 @@ function uiEvents(evs) {
     case 'mineTick': if (d.v > 0) floatText(d.pad.x, 6, d.pad.z, '+' + fmt(d.v), 'gold'); break;
     case 'quest': snd('quest'); toast(`✅ <b>Quest done:</b> ${d.q.txt} &nbsp;+${fmt(d.q.coins)}🪙 +${d.q.gems}💎`); break;
     case 'chest': toast(`🎁 ${d.gold ? 'Golden chest' : 'Chest'}: +${fmt(d.v)} coins${d.gold ? ' +3 💎' : ''}`, true); break;
-    case 'raidWarn': snd('horn'); $('raidWarn').classList.add('show'); setMood('battle'); break;
-    case 'raidStart': snd('horn'); $('raidWarn').classList.add('show'); raidAng = d.ang; setMood('battle'); break;
-    case 'raidEnd': $('raidWarn').classList.remove('show'); raidAng = null; setMood('calm'); banner('🌅', 'Raid survived!', '+10 💎 and a golden chest by the castle'); break;
+    case 'raidWarn': snd('horn'); $('raidWarn').classList.add('show'); if (d.angs) raidAngs = d.angs; break;
+    case 'raidStart': snd('horn'); $('raidWarn').classList.add('show'); raidAngs = d.angs || []; setMood('battle'); break;
+    case 'raidEnd': $('raidWarn').classList.remove('show'); raidAngs = []; setMood('calm'); if (d.night) banner('🌅', 'Night raid survived!', '+12 💎, a golden chest and ' + fmtTime(d.peace) + ' of peace'); else toast('⚔ Raid beaten! +3 💎 and a chest by the castle'); break;
+    case 'segDown': snd('crash'); break; case 'towerDown': snd('crash'); break; case 'spring': snd('spring'); break; case 'bombBoom': snd('boom'); break;
+    case 'ambush': snd('horn'); break;
     case 'checkpoint': checkpoint(false); break;
     case 'heroHurt': snd('hurt'); $('hurtFx').classList.remove('on'); void $('hurtFx').offsetWidth; $('hurtFx').classList.add('on'); break;
     case 'castleHurt': $('castleBarWrap').classList.add('hit'); setTimeout(() => $('castleBarWrap').classList.remove('hit'), 150); break;
@@ -99,7 +102,8 @@ function uiEvents(evs) {
     case 'defeat': snd('lose'); onDefeat(); break;
     case 'storyDone': snd('quest'); toast('📜 <b>Story:</b> ' + d.m.t + ' ✓ +' + (d.m.r.gems || 0) + '💎'); if (d.next) setTimeout(() => showDialog(d.next), 1500); break;
     case 'ach': toast('🏆 <b>Trophy unlocked:</b> ' + d.a.name + ' (claim +' + d.a.gems + '💎)'); snd('loot'); break;
-    case 'passTier': toast('🎖️ Royal Pass tier ' + d.t + ' reached!', true); break;
+    case 'passTier': toast('🎖️ Royal Pass tier ' + d.t + ' reached! Claim your reward', true); break;
+    case 'passMission': snd('quest'); toast('📜 <b>Pass mission:</b> ' + d.m.txt + ' · +' + fmt(d.m.xp) + ' XP'); break;
     case 'portal': snd('zap'); break;
     case 'dungeonIn': snd('horn'); setMood('battle'); break;
     case 'dungeonWin': banner('🏆', 'Dungeon cleared!', '+' + fmt(d.coins) + ' 🪙  +' + d.gems + ' 💎  + Epic loot'); break;
@@ -126,6 +130,10 @@ function padInfo(p) {
     case 'smith': { const a = L.heroStats(), b = peek(L.heroStats); return { icon: '🛡️', title: 'Blacksmith', lvl: 'Level ' + l + ' / 15', eff: max ? 'Legendary armor!' : `Knight health ${a.maxhp} → ${b.maxhp}` }; }
     case 'castle': { const a = L.castleStats(), b = peek(L.castleStats); return { icon: '🏰', title: 'Castle Walls', lvl: 'Level ' + l + ' / 10', eff: max ? 'Unbreakable fortress!' : `Castle health ${fmt(a.maxhp)} → ${fmt(b.maxhp)}` }; }
     case 'shrine': { const a = L.stormStats(), b = peek(L.stormStats); return { icon: '⚡', title: 'Storm Shrine', lvl: 'Level ' + l + ' / 10', eff: max ? 'Storm mastered!' : `Storm: ${a.n} → ${b.n} strikes, cooldown ${b.cd.toFixed(0)}s` }; }
+    case 'fence': { const a = l ? DF.segMax() : 0, b = peek(DF.segMax); const names = ['Wooden Palisade', 'Wooden Palisade', 'Wooden Palisade', 'Stone Walls', 'Stone Walls', 'Stone Walls', 'Iron Bastion', 'Iron Bastion', 'Iron Bastion', 'Golden Fortress'];
+      return { icon: '🧱', title: 'Palisade Walls' + (l ? ' · ' + names[l - 1] : ''), lvl: l ? 'Level ' + l + ' / 10' : 'Not built', eff: max ? 'Unbreakable fortress walls!' : l ? `Wall health ${fmt(a)} → ${fmt(b)} per section` : `Build a ring of walls around the castle (${fmt(b)} health per section). Broken sections rebuild by themselves.` }; }
+    case 'traps': { const a = DF.trapStats(), b = peek(DF.trapStats); return { icon: '🪤', title: 'Spring Traps', lvl: l ? 'Level ' + l + ' / 10' : 'Not built', eff: max ? 'Maximum traps!' : `${a.n} → ${b.n} traps inside the walls, launch carrots into the sky` }; }
+    case 'bombs': { const a = DF.bombStats(), b = peek(DF.bombStats); return { icon: '💣', title: 'Bomb Field', lvl: l ? 'Level ' + l + ' / 10' : 'Not built', eff: max ? 'Maximum bombs!' : `${a.n} → ${b.n} hidden bombs, re-armed every ${b.re.toFixed(0)}s` }; }
     case 'expand': return { icon: '🚩', title: 'Expand to ' + BIOMES[p.ring + 1].name, lvl: 'Land ' + (p.ring + 1) + ' / 8', eff: 'New land with towers, mines, chests and a new boss' };
     case 'king': return { icon: '👑', title: "Carrot King's Throne", lvl: 'Final battle', eff: 'Stand here to summon the Carrot King!' };
   }
@@ -139,7 +147,7 @@ function updateHUD(dt) {
   for (const k of ABK) { const cd = Math.max(0, L.abilityCd(k)), mx = L.abilityMax(k), el = $('ab_' + k); el.style.setProperty('--p', (cd / mx * 360) + 'deg'); el.classList.toggle('ready', cd <= 0); el.querySelector('i').textContent = cd > 0 ? Math.ceil(cd) : ''; }
   // combo
   const cb = $('combo'); if (G.combo.n >= 3) { cb.classList.add('show'); $('comboN').textContent = 'x' + G.combo.n; $('comboBar').style.width = (G.combo.t / 2.6 * 100) + '%'; $('comboMul').textContent = '+' + Math.round((L.comboCoinMul() - 1) * 100) + '% coins'; } else cb.classList.remove('show');
-  if (hudT > 0) return; hudT = 0.1;
+  if (hudT > 0) return; hudT = 0.1; setNight(ENV.night > 0.55);
   const S = G.S;
   const c = Math.floor(S.coins); if (c !== lastCoins) { if (c > lastCoins && lastCoins >= 0) { const el = $('coinPill'); el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); } lastCoins = c; $('coinTxt').textContent = fmt(c); }
   $('gemTxt').textContent = fmt(S.gems); $('incTxt').textContent = G.income > 0 ? '+' + G.income.toFixed(G.income < 10 ? 1 : 0) + '/s' : '';
@@ -147,9 +155,12 @@ function updateHUD(dt) {
   const P = L.progress(); $('progFill').style.width = (P * 100) + '%'; $('progTxt').textContent = BIOMES[S.ring].name + ' · ' + (P * 100).toFixed(1) + '%';
   const cs = L.castleStats(), cf = Math.max(0, G.castle.hp / cs.maxhp); $('castleFill').style.width = (cf * 100) + '%'; $('castleFill').className = cf > 0.5 ? '' : cf > 0.25 ? 'mid' : 'low'; $('castleTxt').textContent = '🏰 ' + fmt(G.castle.hp) + ' / ' + fmt(cs.maxhp);
   const night = ENV.night > 0.5; $('todIc').textContent = G.raid ? '⚔️' : night ? '🌙' : '☀️';
-  $('todTxt').textContent = G.raid ? 'RAID!' : 'Raid in ' + Math.ceil(G.raidT / 60) + 'm';
+  $('todTxt').textContent = G.raid ? (G.raid.night ? 'NIGHT RAID · ' : 'RAID · ') + DF.raidLeft() + ' left' : G.peaceT > 0 ? '🛡️ Peace ' + mmss(G.peaceT) : G.pending ? '⚔ Raid incoming!' : '🌙 Night raid ' + mmss(G.raidT);
+  $('todTxt').className = G.raid ? 'raid' : G.peaceT > 0 ? 'peace' : '';
+  const fl = DF.fenceLvl(); if (fl) { const segs = G.def.segs, down = segs.filter(x => x.dead), hp = segs.reduce((a, x) => a + x.hp, 0) / segs.reduce((a, x) => a + x.max, 0), tw = G.pads.filter(p => p.down); const nxt = Math.min(...down.map(x => x.reT), ...tw.map(p => p.reT), 1e9);
+    $('defTxt').innerHTML = `🧱 Walls ${Math.round(hp * 100)}%` + (down.length || tw.length ? ` · 🔨 ${down.length + tw.length} rebuilding ${mmss(nxt)}` : ''); $('defTxt').className = down.length ? 'bad' : hp < 0.6 ? 'mid' : ''; $('defTxt').style.display = ''; } else $('defTxt').style.display = 'none';
   $('weatherIc').textContent = { clear: '', rain: '🌧️', storm: '⛈️', snow: '❄️', fog: '🌫️' }[ENV.weather] || '';
-  if (!G.raid && G.raidT < 20) $('raidWarn').textContent = '🌙 Night raid in ' + Math.ceil(G.raidT) + 's!'; else if (G.raid) $('raidWarn').textContent = '⚔ NIGHT RAID! Defend the castle!';
+  if (G.pending) $('raidWarn').textContent = '⚔ Raid from the ' + DF.dirName(G.pending.angs[0]) + ' in ' + Math.ceil(G.pending.warn) + 's!'; else if (!G.raid && G.raidT < 20 && G.peaceT <= 0) $('raidWarn').textContent = '🌙 Night raid in ' + Math.ceil(G.raidT) + 's!'; else if (G.raid) $('raidWarn').textContent = (G.raid.night ? '🌙 NIGHT RAID! ' : '⚔ RAID! ') + DF.raidLeft() + ' carrots left'; else $('raidWarn').classList.remove('show');
   const sm = CT.currentStory(); $('storyCard').classList.toggle('hidden', !sm || !!G.dungeon); if (sm) { const h = '<em>📜 STORY</em>' + sm.t; if ($('storyCard').dataset.h !== h) { $('storyCard').innerHTML = h; $('storyCard').dataset.h = h; } }
   const D = G.dungeon; $('dungeonBar').classList.toggle('hidden', !D); if (D) $('dungeonBar').textContent = '🌀 Dungeon · ' + (D.wave <= 3 ? 'Wave ' + Math.max(1, D.wave) + '/3' : 'Guardian') + ' · ' + Math.floor(D.timer / 60) + ':' + String(Math.floor(D.timer % 60)).padStart(2, '0');
   $('dailyDot').classList.toggle('hidden', SY.dailyState().claimed); $('spinDot').classList.toggle('hidden', !SY.spinAvailable());
@@ -166,17 +177,23 @@ function updateHUD(dt) {
   miniT -= 0.1; if (miniT <= 0) { miniT = 0.3; drawMini(); }
 }
 function drawMini() {
-  const cv = $('mini'), g = cv.getContext('2d'), W = cv.width, R0 = RINGS[G.S.ring] + 6, sc = W / 2 / R0;
-  g.clearRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.clip(); g.fillStyle = '#0d1424'; g.fillRect(0, 0, W, W);
-  for (let k = G.S.ring; k >= 1; k--) { g.fillStyle = '#' + BIOMES[k].c1.toString(16).padStart(6, '0'); g.beginPath(); g.arc(W / 2, W / 2, RINGS[k] * sc, 0, 7); g.fill(); }
-  const P = (x, z) => [W / 2 + x * sc, W / 2 + z * sc];
-  g.fillStyle = '#ddd'; g.beginPath(); g.arc(W / 2, W / 2, 9 * sc + 1, 0, 7); g.fill();
-  for (const p of G.pads) { if (!L.padVisible(p) || p.l >= L.padMax(p)) continue; const [x, y] = P(p.dx, p.dz); g.fillStyle = G.S.coins >= L.padCost(p) - p.paid ? '#ffd23a' : 'rgba(255,255,255,.6)'; g.fillRect(x - 2, y - 2, 4, 4); }
+  const cv = $('mini'), g = cv.getContext('2d'), W = cv.width, VR = 150, sc = W / 2 / VR, hx = G.hero.x, hz = G.hero.z;
+  const P = (x, z) => [W / 2 + (x - hx) * sc, W / 2 + (z - hz) * sc];
+  g.clearRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.clip(); g.fillStyle = '#1a2236'; g.fillRect(0, 0, W, W);
+  const [cx, cy] = P(0, 0);
+  for (let k = G.S.ring; k >= 1; k--) { g.fillStyle = '#' + BIOMES[k].c1.toString(16).padStart(6, '0'); g.beginPath(); g.arc(cx, cy, RINGS[k] * sc, 0, 7); g.fill(); }
+  g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1; for (let k = 1; k < G.S.ring; k++) { g.beginPath(); g.arc(cx, cy, RINGS[k] * sc, 0, 7); g.stroke(); }
+  g.strokeStyle = 'rgba(176,138,90,.85)'; g.lineWidth = 3; for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) { g.beginPath(); g.moveTo(cx + Math.cos(a) * 16 * sc, cy + Math.sin(a) * 16 * sc); g.lineTo(cx + Math.cos(a) * RINGS[G.S.ring] * sc, cy + Math.sin(a) * RINGS[G.S.ring] * sc); g.stroke(); }
+  g.fillStyle = 'rgba(70,150,220,.9)'; for (const l of WATER.lakes) { const [x, y] = P(l.x, l.z); g.beginPath(); g.arc(x, y, Math.max(1.5, l.r * sc), 0, 7); g.fill(); }
+  if (DF.fenceUp()) { g.lineWidth = 2.5; for (const sg of G.def.segs) { g.strokeStyle = sg.dead ? '#ff4a3a' : '#e8d8b0'; g.beginPath(); g.arc(cx, cy, 33 * sc, sg.a - DF.SEG_A / 2, sg.a + DF.SEG_A / 2); g.stroke(); } }
+  g.fillStyle = '#eee'; g.beginPath(); g.arc(cx, cy, Math.max(3, 11 * sc), 0, 7); g.fill();
+  for (const p of G.pads) { if (!L.padVisible(p)) continue; const [x, y] = P(p.dx, p.dz); if (x < -4 || y < -4 || x > W + 4 || y > W + 4) continue; if (p.down) { g.fillStyle = '#ff4a3a'; g.fillRect(x - 2.5, y - 2.5, 5, 5); continue; } if (p.l >= L.padMax(p)) continue; g.fillStyle = G.S.coins >= L.padCost(p) - p.paid ? '#ffd23a' : 'rgba(255,255,255,.55)'; g.fillRect(x - 2, y - 2, 4, 4); }
   for (const c of G.chests) { const [x, y] = P(c.x, c.z); g.fillStyle = '#ffb02a'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+  if (G.portal) { const [x, y] = P(G.portal.x, G.portal.z); g.fillStyle = '#c07aff'; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
   for (const l of G.loot) { const [x, y] = P(l.x, l.z); g.fillStyle = RARITY[l.it.r].col; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
-  g.fillStyle = '#ff4a3a'; for (const e of G.enemies) { const [x, y] = P(e.x, e.z); g.fillRect(x - 1.5, y - 1.5, e.T.boss ? 6 : 3, e.T.boss ? 6 : 3); }
-  const [hx, hy] = P(G.hero.x, G.hero.z); g.fillStyle = '#4ad0ff'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(hx, hy, 4.5, 0, 7); g.fill(); g.stroke();
-  g.restore(); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 3; g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.stroke();
+  for (const e of G.enemies) { const [x, y] = P(e.x, e.z); if (x < 0 || y < 0 || x > W || y > W) continue; g.fillStyle = e.raid ? '#ff2a2a' : '#ff9a7a'; const z = e.T.boss ? 6 : 2.6; g.fillRect(x - z / 2, y - z / 2, z, z); }
+  g.fillStyle = '#4ad0ff'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(W / 2, W / 2, 4.5, 0, 7); g.fill(); g.stroke();
+  g.restore(); g.strokeStyle = G.raid ? 'rgba(255,90,70,.9)' : 'rgba(255,255,255,.6)'; g.lineWidth = 3; g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.stroke();
 }
 function edgeArrow(el, wx, wz, on, inset) {
   if (!on) { el.style.display = 'none'; return; }
@@ -185,9 +202,16 @@ function edgeArrow(el, wx, wz, on, inset) {
   const cx = W / 2, cy = H / 2, a = Math.atan2(s.y - cy, s.x - cx), k = Math.min((W / 2 - 44) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - inset) / Math.abs(Math.sin(a) || 1e-6));
   el.style.display = 'block'; el.style.transform = `translate(${cx + Math.cos(a) * k}px,${cy + Math.sin(a) * k}px) translate(-50%,-50%) rotate(${a}rad)`;
 }
+const repairEls = [];
+function updateRepairLabels() {
+  let n = 0; const put = (x, y, z, t, ic) => { if (n >= 12) return; const p = R.toScreen(x, y, z); if (p.behind || p.x < -40 || p.x > innerWidth + 40 || p.y < 60 || p.y > innerHeight) return; let el = repairEls[n]; if (!el) { el = document.createElement('div'); el.className = 'repair'; $('floats').appendChild(el); repairEls[n] = el; } el.style.display = ''; el.textContent = ic + ' ' + mmss(t); el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-50%)`; n++; };
+  if (mode === 'play' && G.def && !G.dungeon) { if (DF.fenceUp()) for (const sg of G.def.segs) if (sg.dead) put(sg.x, 6, sg.z, sg.reT, '🔨'); for (const p of G.pads) if (p.down) put(p.x, 7, p.z, p.reT, '🔨'); const BS = DF.bombStats(); G.def.bombs.forEach((b, k) => { if (k < BS.n && !b.armed) put(b.x, 2, b.z, b.reT, '💣'); }); }
+  for (let i = n; i < repairEls.length; i++) repairEls[i].style.display = 'none';
+}
 function updateEdgeArrows() {
   const gp = G.guide && G.guide.pad; edgeArrow($('guideEdge'), gp ? gp.dx : 0, gp ? gp.dz : 0, mode === 'play' && gp && G.S.coins >= G.guide.cost * 0.999 && G.curPad !== gp, 90);
-  edgeArrow($('raidArrow'), raidAng !== null ? Math.cos(raidAng) * 120 : 0, raidAng !== null ? Math.sin(raidAng) * 120 : 0, raidAng !== null && mode === 'play', 140);
+  const RA = (G.raid || G.pending) ? raidAngs : []; for (let i = 0; i < 3; i++) { const el = $('raidArrow' + (i || '')), a = RA[i]; let tx = 0, tz = 0; if (a !== undefined) { tx = Math.cos(a) * 80; tz = Math.sin(a) * 80; const grp = G.enemies.filter(e => e.raid && Math.abs(Math.atan2(Math.sin(Math.atan2(e.z, e.x) - a), Math.cos(Math.atan2(e.z, e.x) - a))) < 0.6); if (grp.length) { tx = grp.reduce((s, e) => s + e.x, 0) / grp.length; tz = grp.reduce((s, e) => s + e.z, 0) / grp.length; } } edgeArrow(el, tx, tz, a !== undefined && mode === 'play', 140); }
+  updateRepairLabels();
 }
 
 /* ---------------- screens ---------------- */
@@ -202,13 +226,24 @@ function showScreen(id, back) {
 }
 function closeScreens() { for (const s of SCREENS) $(s).classList.add('hidden'); $('hud').classList.remove('hidden'); mode = 'play'; }
 function goBack() { if (backTo === 'play') closeScreens(); else showScreen(backTo); }
+const LAND_IC = ['', '🌿', '🌲', '🌾', '🏜️', '❄️', '🍄', '💎', '🌋'];
+function renderPause() {
+  if (!G.S || !G.def) return; const S = G.S, P = L.progress(), cs = L.castleStats(), segs = G.def.segs;
+  const wall = DF.fenceUp() ? Math.round(segs.reduce((a, x) => a + x.hp, 0) / segs.reduce((a, x) => a + x.max, 0) * 100) + '%' + (segs.some(x => x.dead) ? ' 🔨' : '') : 'Not built';
+  const raid = G.raid ? 'Under attack!' : G.peaceT > 0 ? '🛡️ Peace ' + mmss(G.peaceT) : 'Night in ' + mmss(G.raidT);
+  $('pmCard').innerHTML = `<div class="land"><div class="li">${LAND_IC[S.ring]}</div><div><b>${BIOMES[S.ring].name}</b><small>Land ${S.ring} / 8 · Kingdom ${(P * 100).toFixed(1)}%</small></div></div><div class="pb"><i style="width:${P * 100}%"></i></div>
+    <div class="st"><span>🏰 Castle</span><b>${fmt(G.castle.hp)} / ${fmt(cs.maxhp)}</b></div><div class="st"><span>🧱 Walls</span><b>${wall}</b></div><div class="st"><span>⚔ Raids</span><b>${raid}</b></div><div class="st"><span>⏱ Played</span><b>${fmtTime(S.time)}</b></div>`;
+}
 function refreshScreens() {
   document.querySelectorAll('.gemTxt').forEach(e => e.textContent = fmt(G.S.gems)); document.querySelectorAll('.coinTxt2').forEach(e => e.textContent = fmt(G.S.coins));
-  const sv = loadSave(); $('continueBtn').classList.toggle('hidden', !sv); $('newBtn').className = sv ? 'btn grey' : 'btn green playBtn'; $('newBtn').textContent = sv ? '✨ New Kingdom' : '▶ PLAY'; if (sv) $('continueSub').textContent = `${BIOMES[sv.ring || 1].name} · Hero Lv ${sv.hlvl || 1} · ${fmtTime(sv.time || 0)}`;
+  const sv = loadSave(); $('continueBtn').classList.toggle('fresh', !sv); $('newBtn').classList.toggle('hidden', !sv); $('continueSub').textContent = sv ? `${BIOMES[sv.ring || 1].name} · Hero Lv ${sv.hlvl || 1} · ${fmtTime(sv.time || 0)}` : '';
+  const ptier = CT.passTier(); $('tPassTxt').textContent = `Tier ${ptier} / ${PASS_TIERS} · ends in ${CT.passDaysLeft()}d` + (CT.passState().prem ? ' · 👑 Premium' : ''); $('tPassFill').style.width = (ptier / PASS_TIERS * 100) + '%';
   $('tDaily').classList.toggle('glow', !SY.dailyState().claimed); $('tSpin').classList.toggle('glow', SY.spinAvailable());
   $('achDotT').classList.toggle('hidden', !CT.achUnclaimed());
-  $('tLvl').textContent = 'Lv ' + G.S.hlvl + (G.S.crowns ? ' · 👑' + G.S.crowns : ''); $('tPower').textContent = '⚔ ' + fmt(SY.gearPower() + G.S.hlvl * 10);
+  $('tLvl').textContent = G.S.hlvl; $('tPower').textContent = '⚔ Power ' + fmt(SY.gearPower() + G.S.hlvl * 10) + (G.S.crowns ? ' · 👑' + G.S.crowns : '');
+  if (!$('sMenu').classList.contains('hidden')) renderPause();
 }
+const mmss = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const fmtTime = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : `${m}m ${s % 60}s`; };
 
 /* ---- hero screen: gear / skills / stats ---- */
@@ -300,7 +335,7 @@ function onDefeat() {
 }
 function startFrom(save) {
   L.initGame(save); Object.assign(G.S.set, { manualAim: SET.manualAim, autoEquip: SET.autoEquip }); R.rebuildAll();
-  lastCoins = -1; raidAng = null; $('raidWarn').classList.remove('show'); setMood('calm');
+  lastCoins = -1; raidAngs = []; $('raidWarn').classList.remove('show'); setMood('calm');
   mode = 'play'; closeScreens(); saveAge = 0; if (!save) checkpoint(false);
   const off = SY.offlineEarnings();
   if (off) { $('offTxt').textContent = `You were away for ${fmtTime(off.secs)}. Your gold mines earned:`; $('offCoins').textContent = fmt(off.coins) + ' 🪙'; offlineAmt = off.coins; showScreen('sOffline', 'play'); }
@@ -315,18 +350,21 @@ function bind() {
   on('continueBtn', () => startFrom(loadSave()));
   on('newBtn', () => { if (loadSave()) showScreen('sNew', 'sTitle'); else startFrom(null); });
   on('newYes', () => startFrom(null)); on('newNo', () => showScreen('sTitle'));
-  for (const [id, scr, fn] of [['tDaily', 'sDaily', renderDaily], ['tSpin', 'sSpin', renderSpin], ['tShop', 'sShop', renderShop], ['tHero', 'sHero', renderHero], ['tSettings', 'sSettings', renderSettings], ['tColl', 'sColl', renderColl], ['tAch', 'sAch', renderAch], ['tPass', 'sPass', renderPass], ['mColl', 'sColl', renderColl], ['mAch', 'sAch', renderAch], ['mPass', 'sPass', renderPass], ['mPrestige', 'sPrestige', renderPrestige],
+  for (const [id, scr, fn] of [['tDaily', 'sDaily', renderDaily], ['tSpin', 'sSpin', renderSpin], ['tShop', 'sShop', renderShop], ['tHero', 'sHero', renderHero], ['tSettings', 'sSettings', renderSettings], ['tColl', 'sColl', renderColl], ['tAch', 'sAch', renderAch], ['tPass', 'sPass', () => { renderPass.scrolled = false; renderPass(); }], ['mColl', 'sColl', renderColl], ['mAch', 'sAch', renderAch], ['mPass', 'sPass', renderPass], ['mPrestige', 'sPrestige', renderPrestige],
+    ['tHeroNav', 'sHero', renderHero], ['tCollNav', 'sColl', () => { collTab = 'mount'; renderColl(); }], ['tPassNav', 'sPass', renderPass], ['tHelpNav', 'sHelp', null],
     ['hShop', 'sShop', renderShop], ['hHero', 'sHero', renderHero], ['hDaily', 'sDaily', renderDaily], ['hSpin', 'sSpin', renderSpin],
     ['mShop', 'sShop', renderShop], ['mHero', 'sHero', renderHero], ['mDaily', 'sDaily', renderDaily], ['mSpin', 'sSpin', renderSpin], ['mSettings', 'sSettings', renderSettings], ['mHelp', 'sHelp', null]])
     on(id, () => { const back = mode === 'title' ? 'sTitle' : id[0] === 'h' ? 'play' : 'sMenu'; showScreen(scr, back); if (fn) fn(); });
   document.querySelectorAll('.backBtn').forEach(b => b.addEventListener('click', () => { initAudio(); goBack(); }));
-  on('menuBtn', () => showScreen('sMenu', 'play')); on('resumeBtn', closeScreens);
+  on('menuBtn', () => showScreen('sMenu', 'play')); on('resumeBtn', closeScreens); on('resumeX', closeScreens);
   const doSave = () => { if (safeToSave()) checkpoint(true); else toast('⚠ Can\'t save during a raid or when the castle is badly damaged'); };
   on('saveBtn', doSave); on('mSave', doSave);
   on('mQuit', () => { if (safeToSave()) checkpoint(false); mode = 'title'; setMood('calm'); showScreen('sTitle'); });
   on('loadCk', () => startFrom(loadSave())); on('victoryOk', closeScreens);
   on('dlgOk', () => goBack()); $('kingTalk').onclick = () => $('kingTalk').classList.remove('show'); $('storyCard').onclick = () => showDialog(CT.currentStory());
-  on('passPrem', () => { CT.passState().prem = true; snd('big'); toast('👑 Premium Royal Pass unlocked!'); renderPass(); });
+  on('passPrem', () => { CT.passState().prem = true; snd('big'); banner('👑', 'PREMIUM PASS UNLOCKED!', 'Exclusive mounts, pet, skins and +25% pass XP'); renderPass(); });
+  on('passClaimAll', () => { const r = CT.claimAllPass(); if (r.length) { snd('big'); toast('🎁 ' + r.slice(0, 6).join(', ') + (r.length > 6 ? ' and ' + (r.length - 6) + ' more' : '')); renderPass(); refreshScreens(); } });
+  document.querySelectorAll('#passTabs .tab').forEach(b => b.onclick = () => { passTab = b.dataset.t; renderPass(); });
   on('presGo', () => { if (!CT.canPrestige()) return; const ns = CT.prestigeSave(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(ns)); } catch (e) { } startFrom(ns); banner('👑', 'KINGDOM ASCENDED!', 'Crowns: ' + G.S.crowns + '. Rebuild stronger than ever!'); });
   document.querySelectorAll('#sColl .tab').forEach(b => b.onclick = () => { collTab = b.dataset.t; renderColl(); });
   on('claimDaily', () => { const r = SY.claimDaily(); if (r) { snd('big'); toast('🎁 Day ' + (r.day + 1) + ': ' + r.got.join(', ')); renderDaily(); refreshScreens(); } });
@@ -392,13 +430,38 @@ function renderAch() {
   $('achList').innerHTML = list.map(a => { const d = CT.achDone(a), c = G.S.ach[a.id], v = CT.achStat(a.stat); return `<div class="ach ${d ? 'done' : ''} ${c ? 'claimed' : ''}"><div class="ai">${a.icon}</div><div class="an"><b>${a.name}</b><small>${a.desc} · ${fmt(Math.min(v, a.n))}/${fmt(a.n)}</small></div>${d && !c ? `<button data-a="${a.id}">+${a.gems}💎</button>` : c ? '✓' : `<small>+${a.gems}💎</small>`}</div>`; }).join('');
   $('achList').querySelectorAll('[data-a]').forEach(b => b.onclick = () => { if (CT.claimAch(b.dataset.a)) { snd('coin'); renderAch(); refreshScreens(); } });
 }
-function rwTxt(r) { if (!r) return ''; const o = []; if (r.coinMin) o.push('🪙 ' + fmt(L.earnRate() * 60 * r.coinMin)); if (r.gems) o.push('💎 ' + r.gems); if (r.spins) o.push('🎡 ' + r.spins); if (r.item !== undefined) o.push(['', '', 'Rare', 'Epic', 'Legendary'][r.item] + ' gear'); if (r.skin) o.push('👕 ' + SKINS[r.skin].name); return o.join('<br>'); }
+function rwView(r) {
+  const extra = []; if (r.gems && (r.item !== undefined || r.mount || r.pet)) extra.push('+' + fmt(r.gems) + ' 💎'); if (r.spins && (r.gems || r.coinMin)) extra.push('+' + r.spins + ' 🎡');
+  if (r.mount) return { ic: MOUNTS[r.mount].icon, t: MOUNTS[r.mount].name, s: 'Flying mount', ex: 'MOUNT', x: extra };
+  if (r.pet) return { ic: PETS[r.pet].icon, t: PETS[r.pet].name, s: 'Pet', ex: 'PET', x: extra };
+  if (r.skin) return { ic: '🛡️', t: SKINS[r.skin].name, s: 'Armor skin', ex: 'SKIN', x: extra };
+  if (r.tskin) return { ic: '🏰', t: TSKINS[r.tskin].name, s: 'Tower skin', ex: 'TOWERS', x: extra };
+  if (r.item !== undefined) return { ic: r.item >= 4 ? '🌟' : r.item === 3 ? '🔮' : '🔷', t: ['', '', 'Rare', 'Epic', 'Legendary'][r.item] + ' gear' + (r.item2 !== undefined ? ' ×2' : ''), s: r.star || '', x: extra };
+  if (r.gems) return { ic: '💎', t: fmt(r.gems) + ' gems', s: r.coinMin ? '+ ' + fmt(L.earnRate() * 60 * r.coinMin) + ' 🪙' : r.spins ? '+ ' + r.spins + ' spins' : '', x: [] };
+  if (r.spins) return { ic: '🎡', t: r.spins + ' spins', s: r.coinMin ? '+ ' + fmt(L.earnRate() * 60 * r.coinMin) + ' 🪙' : '', x: [] };
+  return { ic: '🪙', t: fmt(L.earnRate() * 60 * r.coinMin) + ' coins', s: '', x: [] };
+}
+let passTab = 'track';
 function renderPass() {
-  const P = CT.passState(), tier = CT.passTier(); $('passSum').textContent = `Tier ${tier} / ${PASS_TIERS} · Season ends in ${CT.passDaysLeft()} days · earn XP from kills, quests, raids, dungeons`;
-  $('passFill').style.width = (tier >= PASS_TIERS ? 100 : (P.xp % PASS_XP) / PASS_XP * 100) + '%'; $('passPrem').classList.toggle('hidden', P.prem);
-  $('passList').innerHTML = `<div class="ptier"><span></span><b>FREE</b><b>👑 PREMIUM</b></div>` + PASS.map(p => { const ok = p.t <= tier, gf = P.cf.includes(p.t), gp = P.cp.includes(p.t);
-    return `<div class="ptier"><b>${p.t}</b><div class="pr ${gf ? 'got' : ok ? 'ok' : 'lock'}" data-p="${p.t}" data-m="0">${rwTxt(p.free)}${gf ? ' ✓' : ''}</div><div class="pr prem ${gp ? 'got' : ok && P.prem ? 'ok' : 'lock'}" data-p="${p.t}" data-m="1">${rwTxt(p.prem)}${gp ? ' ✓' : P.prem ? '' : ' 🔒'}</div></div>`; }).join('');
-  $('passList').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const r = CT.claimPass(+b.dataset.p, b.dataset.m === '1'); if (r) { snd('big'); toast('🎖️ ' + r.join(', ')); renderPass(); refreshScreens(); } });
+  const P = CT.passState(), tier = CT.passTier(), ms = CT.passMsLeft();
+  $('psSeason').textContent = 'SEASON ' + CT.seasonNo(); $('psTimer').textContent = '⏳ Season ends in ' + Math.floor(ms / 864e5) + 'd ' + Math.floor(ms % 864e5 / 36e5) + 'h · new rewards every month'; $('psTier').textContent = tier;
+  $('passSum').textContent = tier >= PASS_TIERS ? 'Pass complete! 🏆' : `${fmt(P.xp % PASS_XP)} / ${fmt(PASS_XP)} XP to tier ${tier + 1} · from kills, raids, quests, missions`;
+  $('passFill').style.width = (tier >= PASS_TIERS ? 100 : (P.xp % PASS_XP) / PASS_XP * 100) + '%';
+  const pg = PASS.reduce((a, p) => a + (p.prem.gems || 0), 0), pl = PASS.filter(p => p.prem.item === 4).length + PASS.filter(p => p.prem.item2 === 4).length;
+  $('psValue').textContent = `2 flying mounts · Phoenix pet · 2 armor skins · tower skin · ${pl} Legendary · ${fmt(pg)} 💎 · +25% XP`;
+  $('passPrem').classList.toggle('hidden', P.prem); $('psPremOn').classList.toggle('hidden', !P.prem);
+  document.querySelectorAll('#passTabs .tab').forEach(b => b.classList.toggle('on', b.dataset.t === passTab));
+  const unc = CT.passUnclaimed(); $('passClaimAll').classList.toggle('hidden', !unc || passTab !== 'track'); $('passClaimAll').textContent = '🎁 Claim all rewards (' + unc + ')';
+  if (passTab === 'missions') {
+    const msD = 864e5 - Date.now() % 864e5, mi = m => { const pr = CT.missionProgress(m); return `<div class="psMis ${m.done ? 'done' : ''}"><b>${m.done ? '✅ ' : ''}${m.txt}</b><em>+${fmt(m.xp)} XP</em><div class="qb"><i style="width:${pr / m.n * 100}%"></i></div><small style="font-size:10px;color:#aab4cc">${fmt(pr)} / ${fmt(m.n)}</small></div>`; };
+    $('passBody').innerHTML = `<div class="psMh">DAILY<small>new in ${Math.floor(msD / 36e5)}h ${Math.floor(msD % 36e5 / 6e4)}m</small></div>` + P.dm.list.map(mi).join('') + `<div class="psMh">WEEKLY<small>bigger rewards, reset every week</small></div>` + P.wm.list.map(mi).join('');
+    return;
+  }
+  const cell = (r, t, prem) => { const v = rwView(r), got = (prem ? P.cp : P.cf).includes(t), ok = t <= tier && !got && (!prem || P.prem);
+    return `<div class="psCell ${prem ? 'prem' : 'free'} ${v.ex && prem ? 'ex' : ''} ${got ? 'got' : ok ? 'ok' : ''} ${prem && !P.prem ? 'lock' : ''}" data-p="${t}" data-m="${prem ? 1 : 0}">${v.ex ? `<div class="tg">${prem ? 'EXCLUSIVE ' : ''}${v.ex}</div>` : ''}<div class="ri">${v.ic}</div><div class="rt">${v.t}<small>${[v.s].concat(v.x).filter(Boolean).join(' · ')}</small></div></div>`; };
+  $('passBody').innerHTML = `<div class="psCols"><span></span><span>FREE</span><span>👑 PREMIUM</span></div>` + PASS.map(p => `<div class="psRow ${p.t <= tier ? 'reached' : ''}" ${p.t === Math.min(PASS_TIERS, tier + 1) ? 'id="psCur"' : ''}><div class="psT">${p.t}</div>${cell(p.free, p.t, false)}${cell(p.prem, p.t, true)}</div>`).join('');
+  $('passBody').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const r = CT.claimPass(+b.dataset.p, b.dataset.m === '1'); if (r) { snd('big'); toast('🎖️ ' + r.join(', ')); renderPass(); refreshScreens(); } else if (b.dataset.m === '1' && !P.prem) toast('👑 Unlock Premium to claim this', true); });
+  const cur = $('psCur'); if (cur && !renderPass.scrolled) { renderPass.scrolled = true; setTimeout(() => cur.scrollIntoView({ block: 'center' }), 30); }
 }
 function renderPrestige() {
   const can = CT.canPrestige(); $('presGo').disabled = !can;
@@ -423,6 +486,16 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+/* ---------------- intro trailer (pre-rendered video) ---------------- */
+function playVideoIntro(done) {
+  const v = $('introVideo'), wrap = $('intro'); let finished = false, started = false;
+  const finish = () => { if (finished) return; finished = true; $('introTap').classList.add('hidden'); wrap.classList.add('fadeOut'); done(); setTimeout(() => { wrap.classList.add('hidden'); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { } }, 500); };
+  wrap.classList.remove('hidden'); v.onended = finish; v.onerror = finish; $('introSkip').onclick = e => { e.stopPropagation(); finish(); };
+  v.onplaying = () => { started = true; };
+  const askTap = () => { $('introTap').classList.remove('hidden'); $('introTap').onclick = () => { $('introTap').classList.add('hidden'); v.muted = false; v.play().catch(finish); }; };
+  try { const p = v.play(); if (p && p.catch) p.catch(askTap); } catch (e) { askTap(); }
+  setTimeout(() => { if (!finished && !started && $('introTap').classList.contains('hidden')) finish(); }, 5000);
+}
 /* ---------------- boot ---------------- */
 function boot() {
   try {
@@ -431,7 +504,7 @@ function boot() {
     bind();
     $('loading').classList.add('hidden');
     const toTitle = () => { mode = 'title'; showScreen('sTitle'); if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } };
-    if (SET.intro) { mode = 'boot'; $('introTap').onclick = () => { initAudio(); $('introTap').classList.add('hidden'); playIntro(R.renderer, R.QUAL.bloom, toTitle); }; $('introTap').classList.remove('hidden'); }
+    if (SET.intro) { mode = 'boot'; playVideoIntro(toTitle); }
     else toTitle();
   } catch (e) { $('loading').textContent = 'Error: ' + e.message; throw e; }
 }

@@ -1,5 +1,5 @@
 // ===== Release B systems: story, dungeons, treasures, pets, mounts, skins, achievements, prestige, royal pass =====
-import { STORY, PETS, MOUNTS, SKINS, TSKINS, ACH, PASS, PASS_TIERS, PASS_XP } from './data2.js';
+import { STORY, PETS, MOUNTS, SKINS, TSKINS, ACH, PASS, PASS_TIERS, PASS_XP, PASS_DAYS, PASS_DAILY, PASS_WEEKLY } from './data2.js';
 import { RINGS, BOSSES } from './data.js';
 import { G, earnRate, spawnEnemy, damage, progress, newSave, heroStats } from './logic.js';
 const heroMax = () => heroStats().maxhp;
@@ -28,25 +28,44 @@ export function currentStory() { return STORY[G.S.story] || null; }
 function updateStory() {
   const S = G.S, cur = STORY[S.story]; if (!cur) return;
   if (cur.gift && !S.gifted[S.story]) { S.gifted[S.story] = true; const [k, id] = cur.gift.split(':'); if (k === 'pet' && !S.pets.includes(id)) S.pets.push(id); }
-  if (cur.c(G)) { S.gems += cur.r.gems || 0; S.story++; addPassXP(40); emit('storyDone', { m: cur, next: STORY[S.story] || null }); }
+  if (cur.c(G)) { S.gems += cur.r.gems || 0; S.story++; addPassXP(60); emit('storyDone', { m: cur, next: STORY[S.story] || null }); }
 }
-/* ---------- royal pass ---------- */
-const season = () => Math.floor(Date.now() / (30 * 864e5));
-export function passState() { const S = G.S, s = season(); if (!S.pass || S.pass.season !== s) S.pass = { season: s, xp: 0, prem: false, cf: [], cp: [] }; return S.pass; }
+/* ---------- royal pass: 30-day seasons ---------- */
+const DAYMS = 864e5, season = () => Math.floor(Date.now() / (PASS_DAYS * DAYMS));
+const dayKey = () => Math.floor(Date.now() / DAYMS), weekKey = () => Math.floor((Date.now() / DAYMS + 3) / 7);
+export const seasonNo = () => season() - 690;
+export function passState() {
+  const S = G.S, s = season();
+  if (!S.pass || S.pass.season !== s) S.pass = { season: s, xp: 0, prem: false, cf: [], cp: [], dm: null, wm: null };
+  const P = S.pass; if (!P.dm || P.dm.k !== dayKey()) P.dm = { k: dayKey(), list: pickMissions(PASS_DAILY, 3, dayKey()) }; if (!P.wm || P.wm.k !== weekKey()) P.wm = { k: weekKey(), list: pickMissions(PASS_WEEKLY, 4, weekKey() * 7 + 3) };
+  return P;
+}
+function statNow(t) { return (G.S.st && G.S.st[t]) || 0; }
+function pickMissions(pool, n, seed) { const r = G.S.ring || 1, opts = pool.filter(m => !m.min || r >= m.min), out = []; let x = seed;
+  while (out.length < Math.min(n, opts.length)) { x = (x * 16807 + 11) % 2147483647; const m = opts[x % opts.length]; if (out.some(o => o.t === m.t)) continue; const nn = m.n(r); out.push({ t: m.t, n: nn, xp: m.xp, txt: m.txt.replace('{n}', nn.toLocaleString('en')), base: statNow(m.t), done: false }); }
+  return out; }
+export function missionProgress(m) { return Math.min(m.n, statNow(m.t) - m.base); }
 export function passTier() { return Math.min(PASS_TIERS, Math.floor(passState().xp / PASS_XP)); }
-export function passDaysLeft() { const end = (season() + 1) * 30 * 864e5; return Math.ceil((end - Date.now()) / 864e5); }
-export function addPassXP(v) { const P = passState(), before = passTier(); P.xp += v; if (passTier() > before) emit('passTier', { t: passTier() }); }
+export function passMsLeft() { return (season() + 1) * PASS_DAYS * DAYMS - Date.now(); }
+export function passDaysLeft() { return Math.ceil(passMsLeft() / DAYMS); }
+export function addPassXP(v) { const P = passState(), before = passTier(); P.xp += Math.round(v * (P.prem ? 1.25 : 1)); if (passTier() > before) emit('passTier', { t: passTier() }); }
 export function claimPass(t, prem) {
   const P = passState(), list = prem ? P.cp : P.cf; if (t > passTier() || list.includes(t) || (prem && !P.prem)) return null;
   list.push(t); return grantR((prem ? PASS[t - 1].prem : PASS[t - 1].free));
 }
+export function claimAllPass() { const P = passState(), got = []; for (let t = 1; t <= passTier(); t++) { const a = claimPass(t, false); if (a) got.push(...a); if (P.prem) { const b = claimPass(t, true); if (b) got.push(...b); } } return got; }
+export function passUnclaimed() { const P = passState(), tier = passTier(); let n = 0; for (let t = 1; t <= tier; t++) { if (!P.cf.includes(t)) n++; if (P.prem && !P.cp.includes(t)) n++; } return n; }
+function checkMissions() { const P = passState(); for (const m of P.dm.list.concat(P.wm.list)) if (!m.done && missionProgress(m) >= m.n) { m.done = true; addPassXP(m.xp); emit('passMission', { m }); } }
 function grantR(R) {
   const S = G.S, got = [];
   if (R.coinMin) { const v = Math.round(earnRate() * 60 * R.coinMin); S.coins += v; got.push('+' + v.toLocaleString('en') + ' 🪙'); }
   if (R.gems) { S.gems += R.gems; got.push('+' + R.gems + ' 💎'); }
-  if (R.spins) { S.spin.tokens += R.spins; got.push('+' + R.spins + ' spin'); }
-  if (R.item !== undefined) { const it = makeItem(R.item); addItem(it); got.push(it.name); }
-  if (R.skin && !S.skins.includes(R.skin)) { S.skins.push(R.skin); got.push(SKINS[R.skin].name + ' skin'); }
+  if (R.spins) { S.spin.tokens += R.spins; got.push('+' + R.spins + ' spins'); }
+  for (const k of ['item', 'item2']) if (R[k] !== undefined) { const it = makeItem(R[k]); addItem(it); got.push(it.name); }
+  if (R.skin && !S.skins.includes(R.skin)) { S.skins.push(R.skin); got.push(SKINS[R.skin].name + ' armor'); }
+  if (R.tskin && !S.tskins.includes(R.tskin)) { S.tskins.push(R.tskin); got.push(TSKINS[R.tskin].name + ' towers'); }
+  if (R.pet && !S.pets.includes(R.pet)) { S.pets.push(R.pet); got.push(PETS[R.pet].name + ' pet'); }
+  if (R.mount && !S.mounts.includes(R.mount)) { S.mounts.push(R.mount); got.push(MOUNTS[R.mount].name + ' mount'); }
   return got;
 }
 /* ---------- achievements ---------- */
@@ -88,7 +107,7 @@ function startDungeon() {
 }
 function endDungeon(win) {
   const D = G.dungeon, h = G.hero, S = G.S;
-  if (win) { const coins = Math.round(earnRate() * 90 * (1 + S.ring * 0.1)); S.coins += coins; const gems = 15 + S.ring * 3; S.gems += gems; addItem(makeItem(rollRarity(3, G.B.luck || 0))); S.st.dungeons = (S.st.dungeons || 0) + 1; addPassXP(100); emit('dungeonWin', { coins, gems }); }
+  if (win) { const coins = Math.round(earnRate() * 90 * (1 + S.ring * 0.1)); S.coins += coins; const gems = 15 + S.ring * 3; S.gems += gems; addItem(makeItem(rollRarity(3, G.B.luck || 0))); S.st.dungeons = (S.st.dungeons || 0) + 1; addPassXP(150); emit('dungeonWin', { coins, gems }); }
   else emit('dungeonFail', {});
   G.enemies = D.saved.enemies; G.proj = D.saved.proj; G.eproj = D.saved.eproj; G.drops = D.saved.drops.concat(win ? G.drops : []); G.tele = D.saved.tele; G.loot = D.saved.loot.concat(G.loot);
   h.dead = false; h.hp = Math.max(h.hp, 1); h.x = D.back.x; h.z = D.back.z; h.respT = 0; for (const s of G.soldiers) { s.x = h.x + rand(-4, 4); s.z = h.z + rand(1, 5); }
@@ -115,13 +134,14 @@ function updateDungeon(dt) {
     }
   }
 }
+function nearHero(a0, a1) { const h = G.hero, lim = RINGS[G.S.ring] - 7; for (let i = 0; i < 12; i++) { const a = rand(0, 6.28), d = rand(a0, a1), x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d, r = Math.hypot(x, z); if (r < lim && r > 22) return [x, z]; } const a = rand(0, 6.28), r = rand(22, Math.max(23, Math.min(lim, 60))); return [Math.cos(a) * r, Math.sin(a) * r]; }
 function healHero(f) { const h = G.hero, m = heroMax(); h.hp = Math.min(m, h.hp + m * f); }
 /* ---------- treasure ---------- */
 function updateTreasure(dt) {
   const h = G.hero; G.treasureT -= dt;
-  if (G.treasureT <= 0) { G.treasureT = rand(100, 170); if (G.treasures.length < 2) { const a = rand(0, 6.28), r = rand(20, RINGS[G.S.ring] - 6); G.treasures.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, dig: 0 }); } }
+  if (G.treasureT <= 0) { G.treasureT = rand(100, 170); if (G.treasures.length < 2) { const p = nearHero(30, 80); G.treasures.push({ x: p[0], z: p[1], dig: 0 }); } }
   for (const t of G.treasures) {
-    if (!h.dead && Math.hypot(t.x - h.x, t.z - h.z) < 2.6) { t.dig += dt; if (t.dig >= 1.2) { t.done = true; const S = G.S; const v = Math.round(earnRate() * 45); S.coins += v; S.st.treasures = (S.st.treasures || 0) + 1; let extra = ''; if (Math.random() < 0.35) { S.gems += 10; extra = ' +10 💎'; } if (Math.random() < 0.2) addItem(makeItem(rollRarity(2, G.B.luck || 0))); emit('treasure', { x: t.x, z: t.z, v, extra }); addPassXP(20); } }
+    if (!h.dead && Math.hypot(t.x - h.x, t.z - h.z) < 2.6) { t.dig += dt; if (t.dig >= 1.2) { t.done = true; const S = G.S; const v = Math.round(earnRate() * 45); S.coins += v; S.st.treasures = (S.st.treasures || 0) + 1; let extra = ''; if (Math.random() < 0.35) { S.gems += 10; extra = ' +10 💎'; } if (Math.random() < 0.2) addItem(makeItem(rollRarity(2, G.B.luck || 0))); emit('treasure', { x: t.x, z: t.z, v, extra }); addPassXP(25); } }
     else t.dig = Math.max(0, t.dig - dt);
   }
   G.treasures = G.treasures.filter(t => !t.done);
@@ -143,7 +163,7 @@ function updatePortal(dt) {
   if (G.dungeon) return;
   if (G.portal) { G.portal.t -= dt; if (G.portal.t <= 0) { G.portal = null; return; } const h = G.hero; if (!h.dead && !G.raid && Math.hypot(G.portal.x - h.x, G.portal.z - h.z) < 3) startDungeon(); return; }
   if (G.raid) return; G.portalT -= dt;
-  if (G.portalT <= 0) { G.portalT = rand(180, 260); const a = rand(0, 6.28), r = rand(22, RINGS[G.S.ring] - 7); G.portal = { x: Math.cos(a) * r, z: Math.sin(a) * r, t: 100 }; emit('toast', { text: '🌀 A dungeon portal opened! Ride into it for epic loot' }); emit('portal', {}); }
+  if (G.portalT <= 0) { G.portalT = rand(180, 260); const p = nearHero(35, 75); G.portal = { x: p[0], z: p[1], t: 100 }; emit('toast', { text: '🌀 A dungeon portal opened! Ride into it for epic loot' }); emit('portal', {}); }
 }
 /* ---------- per-frame hook (called from logic.update) ---------- */
 let evIdx = 0, tick = 0;
@@ -151,7 +171,7 @@ export function contentUpdate(dt) {
   if (G.dungeon) updateDungeon(dt); else { updatePortal(dt); updateTreasure(dt); }
   updatePet(dt);
   // pass XP from events
-  for (; evIdx < G.events.length; evIdx++) { const [t, d] = G.events[evIdx]; if (t === 'kill') addPassXP(d.boss ? 50 : 1); else if (t === 'quest') addPassXP(40); else if (t === 'raidEnd') addPassXP(60); }
-  tick += dt; if (tick > 0.5) { tick = 0; updateStory(); checkAchNew(); }
+  for (; evIdx < G.events.length; evIdx++) { const [t, d] = G.events[evIdx]; if (t === 'kill') addPassXP(d.boss ? 50 : 1); else if (t === 'quest') addPassXP(60); else if (t === 'raidEnd') addPassXP(d.night ? 200 : 100); }
+  tick += dt; if (tick > 0.5) { tick = 0; updateStory(); checkAchNew(); checkMissions(); }
 }
 export function resetEvIdx() { evIdx = 0; }
